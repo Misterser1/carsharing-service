@@ -17,7 +17,7 @@
 | 4 | Контейнеризация приложения с Docker, оптимальный Dockerfile | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab4.md), [Dockerfile](Dockerfile), [.dockerignore](.dockerignore) |
 | 5 | Интеграция с PostgreSQL, миграции схемы БД, Docker Compose | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab5.md), [migrations/](migrations/), [docker-compose.yml](docker-compose.yml) |
 | 6 | Слой доступа к данным (паттерн Repository) | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab6.md), [app/repositories/](app/repositories/), [tests/integration/](tests/integration/) |
-| 7 | Слой бизнес-логики (Service Layer) и CRUD-операции REST API | ✅ выполнена | раздел [ЛР 7](#лр-7), [app/services/](app/services/), [tests/test_rental_service.py](tests/test_rental_service.py) |
+| 7 | Слой бизнес-логики (Service Layer) и CRUD-операции REST API | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab7.md), раздел [ЛР 7](#лр-7), [app/services/](app/services/) |
 | 8+ | Аутентификация и т. д. | ⏳ | — |
 
 ## Структура репозитория
@@ -57,6 +57,7 @@
     ├── lab4.md               # отчёт ЛР4: Dockerfile, сборка и запуск контейнера, контрольные вопросы
     ├── lab5.md               # отчёт ЛР5: миграции, Docker Compose, проверка, контрольные вопросы
     ├── lab6.md               # отчёт ЛР6: репозитории, ошибки СУБД, интеграционные тесты, вопросы
+    ├── lab7.md               # отчёт ЛР7: бизнес-правила, эндпоинты, приёмочные проверки, вопросы
     └── diagrams/
         ├── c4-context.puml   # C4 Level 1 — System Context (PlantUML + C4-PlantUML)
         ├── c4-container.puml # C4 Level 2 — Container
