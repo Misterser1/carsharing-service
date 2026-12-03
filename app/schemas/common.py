@@ -1,14 +1,36 @@
-from typing import Any, Literal
+from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
 
 
+class ErrorDetail(BaseModel):
+    field: str | None = Field(examples=["year"])
+    issue: str = Field(examples=["Input should be less than or equal to 2100"])
+
+
+class ErrorBody(BaseModel):
+    code: Literal[
+        "VALIDATION_ERROR",
+        "MALFORMED_JSON",
+        "INVALID_INPUT",
+        "NOT_FOUND",
+        "CONFLICT",
+        "INTERNAL_ERROR",
+        "METHOD_NOT_ALLOWED",
+        "UNSUPPORTED_MEDIA_TYPE",
+    ]
+    message: str = Field(examples=["Ошибка валидации запроса"])
+    details: list[ErrorDetail] | None = None
+    requestId: UUID  # noqa: N815 — имя поля из контракта API
+    timestamp: datetime
+
+
 class ErrorResponse(BaseModel):
-    code: str = Field(examples=["VEHICLE_NOT_FOUND"])
-    message: str = Field(examples=["Автомобиль не найден"])
-    details: dict[str, Any] = {}
-    request_id: UUID
+    """Единый ответ об ошибке (схема Error в openapi.yaml)."""
+
+    error: ErrorBody
 
 
 class HealthResponse(BaseModel):

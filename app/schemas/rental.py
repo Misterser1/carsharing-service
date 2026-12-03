@@ -15,8 +15,8 @@ class RentalCreateRequest(BaseModel):
     # до появления аутентификации (JWT) водитель передаётся в теле запроса
     driver_id: UUID
     vehicle_id: UUID
-    tariff_id: int
-    start_location_id: int
+    tariff_id: int = Field(ge=1)
+    start_location_id: int = Field(ge=1)
     reservation_minutes: int = Field(default=20, ge=1, le=60)
 
 

@@ -61,6 +61,7 @@ class Database:
                     max_lifetime=30 * 60,
                     max_idle=5 * 60,
                     check=ConnectionPool.check_connection,  # отбрасывать оборванные соединения
+                    timeout=5,  # ждать свободное соединение не дольше 5 с, потом — ошибка (500)
                     name="carsharing-db",
                     open=False,
                 )

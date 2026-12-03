@@ -77,8 +77,9 @@ def test_not_found_uses_error_response(client):
 
     assert response.status_code == 404
     body = response.json()
-    assert body["code"] == "VEHICLE_NOT_FOUND"
-    assert body["request_id"] == response.headers["X-Request-ID"]
+    assert body["error"]["code"] == "NOT_FOUND"
+    assert body["error"]["message"] == "Автомобиль не найден"
+    assert body["error"]["requestId"] == response.headers["X-Request-ID"]
 
 
 def test_validation_error_is_400(client, vehicle_payload):
@@ -86,8 +87,8 @@ def test_validation_error_is_400(client, vehicle_payload):
 
     assert response.status_code == 400
     body = response.json()
-    assert body["code"] == "VALIDATION_ERROR"
-    assert body["details"]["errors"][0]["field"] == "body.vin"
+    assert body["error"]["code"] == "VALIDATION_ERROR"
+    assert body["error"]["details"][0]["field"] == "vin"
 
 
 def test_empty_patch_is_400(client, vehicle_payload):
@@ -102,14 +103,15 @@ def test_duplicate_is_409(client, vehicle_payload):
     response = client.post("/api/v1/vehicles", json=vehicle_payload)
 
     assert response.status_code == 409
-    assert response.json()["code"] == "VEHICLE_ALREADY_EXISTS"
+    assert response.json()["error"]["code"] == "CONFLICT"
+    assert "госномером" in response.json()["error"]["message"]
 
 
 def test_unknown_route_uses_error_response(client):
     response = client.get("/api/v1/unknown")
 
     assert response.status_code == 404
-    assert response.json()["code"] == "NOT_FOUND"
+    assert response.json()["error"]["code"] == "NOT_FOUND"
 
 
 def test_docs_disabled_in_prod(settings, database):
@@ -176,7 +178,8 @@ def test_rental_flow(client, uow, vehicle_payload):
     busy = client.post("/api/v1/rentals", json=body)
 
     assert wrong_place.status_code == 400
-    assert wrong_place.json()["code"] == "VEHICLE_NOT_AT_LOCATION"
+    assert wrong_place.json()["error"]["code"] == "INVALID_INPUT"
+    assert wrong_place.json()["error"]["message"] == "Автомобиль находится на другой парковке"
     assert created.status_code == 201
     assert created.headers["location"] == f"/api/v1/rentals/{rental_id}"
     assert "password" not in created.text

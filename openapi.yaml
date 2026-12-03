@@ -26,6 +26,8 @@ paths:
       operationId: getHealth
       security: []
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Сервис и PostgreSQL доступны
           content:
@@ -46,6 +48,8 @@ paths:
       operationId: getApiHealth
       security: []
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Сервис и PostgreSQL доступны
           content:
@@ -72,6 +76,8 @@ paths:
             schema:
               $ref: '#/components/schemas/RegisterRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '201':
           description: Пользователь создан
           content:
@@ -85,7 +91,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/Error'
 
   /api/v1/auth/login:
     post:
@@ -100,6 +106,8 @@ paths:
             schema:
               $ref: '#/components/schemas/LoginRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Токены выданы
           content:
@@ -124,6 +132,8 @@ paths:
             schema:
               $ref: '#/components/schemas/RefreshTokenRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Новый access-токен выдан
           content:
@@ -141,6 +151,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Профиль пользователя
           content:
@@ -158,6 +170,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Данные водительского удостоверения
           content:
@@ -181,6 +195,8 @@ paths:
             schema:
               $ref: '#/components/schemas/DriverProfileRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Профиль обновлён
           content:
@@ -196,7 +212,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/Error'
 
   /api/v1/vehicles:
     get:
@@ -223,6 +239,8 @@ paths:
           schema:
             type: integer
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Список автомобилей
           content:
@@ -244,6 +262,8 @@ paths:
             schema:
               $ref: '#/components/schemas/VehicleCreateRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '201':
           description: Автомобиль создан
           headers:
@@ -264,7 +284,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/Error'
 
   /api/v1/vehicles/{vehicleId}:
     parameters:
@@ -276,6 +296,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Автомобиль
           content:
@@ -299,6 +321,8 @@ paths:
             schema:
               $ref: '#/components/schemas/VehicleReplaceRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Автомобиль изменён
           content:
@@ -328,6 +352,8 @@ paths:
             schema:
               $ref: '#/components/schemas/VehicleUpdateRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Автомобиль обновлён
           content:
@@ -349,6 +375,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '204':
           description: Автомобиль списан
         '401':
@@ -375,6 +403,8 @@ paths:
           schema:
             $ref: '#/components/schemas/RentalStatus'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Список аренд
           content:
@@ -396,6 +426,8 @@ paths:
             schema:
               $ref: '#/components/schemas/RentalCreateRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '201':
           description: Автомобиль забронирован
           headers:
@@ -412,7 +444,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -420,13 +452,13 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/Error'
         '409':
           description: Автомобиль занят, водитель заблокирован или у него уже есть открытая аренда
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ErrorResponse'
+                $ref: '#/components/schemas/Error'
 
   /api/v1/rentals/{rentalId}:
     parameters:
@@ -438,6 +470,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Аренда и депозит
           content:
@@ -459,6 +493,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RentalId'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Аренда начата
           content:
@@ -488,6 +524,8 @@ paths:
             schema:
               $ref: '#/components/schemas/RentalFinishRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Поездка завершена, стоимость рассчитана
           content:
@@ -513,6 +551,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RentalId'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Бронирование отменено, депозит освобождён
           content:
@@ -534,6 +574,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Список тарифов
           content:
@@ -557,6 +599,8 @@ paths:
             schema:
               $ref: '#/components/schemas/TariffRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '201':
           description: Тариф создан
           content:
@@ -583,6 +627,8 @@ paths:
           schema:
             $ref: '#/components/schemas/IncidentStatus'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Список инцидентов
           content:
@@ -606,6 +652,8 @@ paths:
             schema:
               $ref: '#/components/schemas/IncidentCreateRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '201':
           description: Инцидент зарегистрирован
           content:
@@ -629,6 +677,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Инцидент
           content:
@@ -652,6 +702,8 @@ paths:
             schema:
               $ref: '#/components/schemas/IncidentResolveRequest'
       responses:
+        '500':
+          $ref: '#/components/responses/InternalError'
         '200':
           description: Инцидент обновлён
           content:
@@ -737,48 +789,83 @@ components:
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
     Unauthorized:
       description: Требуется аутентификация
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
     Forbidden:
       description: Недостаточно прав
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
     NotFound:
       description: Ресурс не найден
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
     Conflict:
       description: Конфликт состояния ресурса
       content:
         application/json:
           schema:
-            $ref: '#/components/schemas/ErrorResponse'
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Внутренняя ошибка сервера (подробности — только в журнале по requestId)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
   schemas:
-    ErrorResponse:
+    Error:
       type: object
-      required: [code, message, request_id]
+      description: Единый формат ответа об ошибке для всех операций
+      required: [error]
       properties:
-        code:
-          type: string
-          example: RENTAL_CONFLICT
-        message:
-          type: string
-          example: Автомобиль уже забронирован
-        details:
+        error:
           type: object
-          additionalProperties: true
-        request_id:
-          type: string
-          format: uuid
+          required: [code, message, requestId, timestamp]
+          properties:
+            code:
+              type: string
+              description: |
+                Машиночитаемый код. VALIDATION_ERROR (400) — нарушены правила DTO или параметров;
+                MALFORMED_JSON (400) — синтаксис JSON, неверный тип, неизвестное поле;
+                INVALID_INPUT (400) — нарушено бизнес-правило; NOT_FOUND (404); CONFLICT (409);
+                INTERNAL_ERROR (500); METHOD_NOT_ALLOWED (405); UNSUPPORTED_MEDIA_TYPE (415)
+              enum: [VALIDATION_ERROR, MALFORMED_JSON, INVALID_INPUT, NOT_FOUND, CONFLICT,
+                     INTERNAL_ERROR, METHOD_NOT_ALLOWED, UNSUPPORTED_MEDIA_TYPE]
+              example: VALIDATION_ERROR
+            message:
+              type: string
+              description: Сообщение для человека; для 500 — только общее
+              example: Ошибка валидации запроса
+            details:
+              type: array
+              description: Ошибочные поля (для VALIDATION_ERROR и MALFORMED_JSON)
+              items:
+                type: object
+                required: [issue]
+                properties:
+                  field:
+                    type: string
+                    nullable: true
+                    example: year
+                  issue:
+                    type: string
+                    example: Input should be less than or equal to 2100
+            requestId:
+              type: string
+              format: uuid
+              description: Совпадает с заголовком X-Request-ID и записью в журнале сервера
+            timestamp:
+              type: string
+              format: date-time
+              example: '2026-12-03T10:00:00Z'
     HealthResponse:
       type: object
       required: [status, app_name, version, environment, uptime_seconds, db]
@@ -927,27 +1014,33 @@ components:
       properties:
         model_id:
           type: integer
+          minimum: 1
         location_id:
           type: integer
+          minimum: 1
           nullable: true
         plate_number:
           type: string
-          maxLength: 12
+          pattern: '^[A-Za-zА-Яа-яЁё0-9]{6,12}$'
           example: A123BC777
         vin:
           type: string
-          minLength: 17
-          maxLength: 17
+          pattern: '^[A-HJ-NPR-Za-hj-npr-z0-9]{17}$'
+          example: XW8ZZZ61ZJG000001
         year:
           type: integer
           minimum: 2000
+          maximum: 2100
         color:
           type: string
+          minLength: 1
           maxLength: 30
         feature_ids:
           type: array
+          maxItems: 20
           items:
             type: integer
+            minimum: 1
     VehicleUpdateRequest:
       type: object
       minProperties: 1
@@ -967,6 +1060,18 @@ components:
           type: integer
           minimum: 0
           maximum: 100
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+          description: Передаётся только вместе с longitude
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+          description: Передаётся только вместе с latitude
     VehicleReplaceRequest:
       type: object
       description: Полная замена изменяемых полей автомобиля (PUT) — передаются все поля
@@ -987,6 +1092,18 @@ components:
           type: integer
           minimum: 0
           maximum: 100
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+          nullable: true
+          description: Передаётся только вместе с longitude
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+          nullable: true
+          description: Передаётся только вместе с latitude
     VehicleModel:
       type: object
       required: [id, brand, model, seats, transmission, fuel_type]

@@ -18,6 +18,7 @@ ERRORS = {
     400: {"model": ErrorResponse, "description": "Ошибка валидации или нарушено бизнес-правило"},
     404: {"model": ErrorResponse, "description": "Аренда, водитель или автомобиль не найдены"},
     409: {"model": ErrorResponse, "description": "Конфликт состояния"},
+    500: {"model": ErrorResponse, "description": "Внутренняя ошибка сервера"},
 }
 
 
@@ -40,7 +41,7 @@ def create_rental(
     "/{rental_id}",
     response_model=RentalResponse,
     summary="Получить аренду",
-    responses={404: ERRORS[404]},
+    responses={400: ERRORS[400], 404: ERRORS[404], 500: ERRORS[500]},
 )
 def get_rental(rental_id: UUID, service: RentalServiceDep) -> RentalResponse:
     return RentalResponse.model_validate(service.get(rental_id))
@@ -50,7 +51,7 @@ def get_rental(rental_id: UUID, service: RentalServiceDep) -> RentalResponse:
     "/{rental_id}/cancel",
     response_model=RentalResponse,
     summary="Отменить бронирование",
-    responses={404: ERRORS[404], 409: ERRORS[409]},
+    responses={400: ERRORS[400], 404: ERRORS[404], 409: ERRORS[409], 500: ERRORS[500]},
 )
 def cancel_rental(rental_id: UUID, service: RentalServiceDep) -> RentalResponse:
     return RentalResponse.model_validate(service.cancel(rental_id))

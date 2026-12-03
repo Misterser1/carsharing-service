@@ -25,6 +25,7 @@ ERRORS = {
     400: {"model": ErrorResponse, "description": "Ошибка валидации запроса"},
     404: {"model": ErrorResponse, "description": "Автомобиль не найден"},
     409: {"model": ErrorResponse, "description": "Конфликт состояния"},
+    500: {"model": ErrorResponse, "description": "Внутренняя ошибка сервера"},
 }
 
 
@@ -32,12 +33,12 @@ ERRORS = {
     "",
     response_model=VehicleListResponse,
     summary="Список автомобилей",
-    responses={400: ERRORS[400]},
+    responses={400: ERRORS[400], 500: ERRORS[500]},
 )
 def list_vehicles(
     service: VehicleServiceDep,
     status_filter: Annotated[VehicleStatus | None, Query(alias="status")] = None,
-    location_id: int | None = None,
+    location_id: Annotated[int | None, Query(ge=1)] = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
     limit: Annotated[int | None, Query(ge=1, le=100)] = None,
@@ -62,7 +63,7 @@ def list_vehicles(
     response_model=VehicleResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Добавить автомобиль в автопарк",
-    responses={400: ERRORS[400], 409: ERRORS[409]},
+    responses={400: ERRORS[400], 409: ERRORS[409], 500: ERRORS[500]},
 )
 def create_vehicle(
     body: VehicleCreateRequest, response: Response, service: VehicleServiceDep
@@ -76,7 +77,7 @@ def create_vehicle(
     "/{vehicle_id}",
     response_model=VehicleResponse,
     summary="Получить автомобиль",
-    responses={404: ERRORS[404]},
+    responses={400: ERRORS[400], 404: ERRORS[404], 500: ERRORS[500]},
 )
 def get_vehicle(vehicle_id: UUID, service: VehicleServiceDep) -> VehicleResponse:
     return VehicleResponse.model_validate(service.get_vehicle(vehicle_id))
@@ -113,7 +114,7 @@ def update_vehicle(
     "/{vehicle_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Списать автомобиль",
-    responses={404: ERRORS[404], 409: ERRORS[409]},
+    responses={400: ERRORS[400], 404: ERRORS[404], 409: ERRORS[409], 500: ERRORS[500]},
 )
 def decommission_vehicle(vehicle_id: UUID, service: VehicleServiceDep) -> Response:
     service.decommission_vehicle(vehicle_id)

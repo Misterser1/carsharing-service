@@ -18,7 +18,8 @@
 | 5 | Интеграция с PostgreSQL, миграции схемы БД, Docker Compose | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab5.md), [migrations/](migrations/), [docker-compose.yml](docker-compose.yml) |
 | 6 | Слой доступа к данным (паттерн Repository) | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab6.md), [app/repositories/](app/repositories/), [tests/integration/](tests/integration/) |
 | 7 | Слой бизнес-логики (Service Layer) и CRUD-операции REST API | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab7.md), раздел [ЛР 7](#лр-7), [app/services/](app/services/) |
-| 8+ | Аутентификация и т. д. | ⏳ | — |
+| 8 | Валидация входных данных и централизованная обработка ошибок | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab8.md), раздел [ЛР 8](#лр-8), [app/api/errors.py](app/api/errors.py) |
+| 9+ | Аутентификация и т. д. | ⏳ | — |
 
 ## Структура репозитория
 
@@ -201,6 +202,44 @@ pytest
 | POST | `/api/v1/rentals/{id}/cancel` | 200 | 404, 409 |
 
 Бизнес-правила бронирования — в начале [app/services/rental_service.py](app/services/rental_service.py); ошибки предметной области переводятся в коды ответа в одном месте — [app/api/errors.py](app/api/errors.py). Водитель передаётся в теле запроса (`driver_id`), пока нет аутентификации.
+
+## ЛР 8
+
+Валидация входных данных и централизованная обработка ошибок.
+
+- **Валидация** описана декларативно в DTO ([app/schemas/](app/schemas/), Pydantic): обязательность, длина строк, диапазоны, форматы (UUID, VIN, госномер), связь полей (`latitude` и `longitude` только вместе); правила не слабее ограничений БД. Проверяются параметры запроса (`limit` 1–100, `offset` ≥ 0) и формат `id` в пути; неизвестные поля и неверный JSON отклоняются.
+- **Все ошибки** обрабатываются в одном месте — [app/api/errors.py](app/api/errors.py); обработчики HTTP ответы об ошибках не формируют.
+- **Идентификатор запроса** присваивает промежуточное ПО ([app/api/middleware.py](app/api/middleware.py)): он есть в заголовке `X-Request-ID` каждого ответа, в теле ошибки и в каждой строке журнала (`[request_id=…]`).
+
+Формат ответа об ошибке (схема `Error` в [openapi.yaml](openapi.yaml)):
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Ошибка валидации запроса",
+    "details": [{"field": "year", "issue": "Input should be less than or equal to 2100"}],
+    "requestId": "8f9e3c1a-…",
+    "timestamp": "2026-12-03T10:00:00Z"
+  }
+}
+```
+
+| Код | Статус | Когда |
+|---|---|---|
+| `VALIDATION_ERROR` | 400 | Нарушены правила DTO, параметров запроса или пути |
+| `MALFORMED_JSON` | 400 | Синтаксическая ошибка JSON, неверный тип значения, неизвестное поле |
+| `INVALID_INPUT` | 400 | Нарушено бизнес-правило сервиса |
+| `NOT_FOUND` | 404 | Ресурс не найден или неизвестный путь |
+| `CONFLICT` | 409 | Конфликт: дубликат, ресурс занят, недопустимое состояние |
+| `INTERNAL_ERROR` | 500 | Непредвиденная ошибка; клиенту — только общее сообщение, подробности — в журнале по `requestId` |
+| `METHOD_NOT_ALLOWED`, `UNSUPPORTED_MEDIA_TYPE` | 405, 415 | Прочие ошибки фреймворка |
+
+Запуск тестов (тесты ошибок на уровне HTTP — [tests/test_errors.py](tests/test_errors.py), без БД):
+
+```bash
+pytest
+```
 
 ## Ключевые архитектурные решения
 
