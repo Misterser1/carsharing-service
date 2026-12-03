@@ -17,7 +17,8 @@
 | 4 | Контейнеризация приложения с Docker, оптимальный Dockerfile | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab4.md), [Dockerfile](Dockerfile), [.dockerignore](.dockerignore) |
 | 5 | Интеграция с PostgreSQL, миграции схемы БД, Docker Compose | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab5.md), [migrations/](migrations/), [docker-compose.yml](docker-compose.yml) |
 | 6 | Слой доступа к данным (паттерн Repository) | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab6.md), [app/repositories/](app/repositories/), [tests/integration/](tests/integration/) |
-| 7+ | Аутентификация и т. д. | ⏳ | — |
+| 7 | Слой бизнес-логики (Service Layer) и CRUD-операции REST API | ✅ выполнена | раздел [ЛР 7](#лр-7), [app/services/](app/services/), [tests/test_rental_service.py](tests/test_rental_service.py) |
+| 8+ | Аутентификация и т. д. | ⏳ | — |
 
 ## Структура репозитория
 
@@ -168,6 +169,37 @@ repositories/ PostgresVehicleRepository: SQL, перевод ошибок СУБ
 | `DB_MAX_CONNS` | `10` | Максимальный размер пула соединений |
 | `DB_CONNECT_ATTEMPTS` | `10` | Число попыток подключения к БД при старте |
 | `DB_HOST_PORT` | `5432` | Только для Docker Compose: порт PostgreSQL на хост-машине |
+
+## ЛР 7
+
+Сервисный слой и CRUD: автомобили — полный CRUD, аренды — бронирование, чтение и отмена с бизнес-правилами.
+
+Запуск приложения вместе с БД:
+
+```bash
+cp .env.example .env                 # один раз; задайте DB_PASSWORD
+docker compose up --build
+```
+
+Запуск тестов (модульные тесты сервисов и API — без БД и веб-сервера):
+
+```bash
+pytest
+```
+
+| Метод | Путь | Успех | Ошибки |
+|---|---|---|---|
+| POST | `/api/v1/vehicles` | 201 + `Location` | 400, 409 |
+| GET | `/api/v1/vehicles?limit=&offset=` | 200 | 400 |
+| GET | `/api/v1/vehicles/{id}` | 200 | 404 |
+| PUT | `/api/v1/vehicles/{id}` | 200 | 400, 404, 409 |
+| PATCH | `/api/v1/vehicles/{id}` | 200 | 400, 404, 409 |
+| DELETE | `/api/v1/vehicles/{id}` (списание) | 204 | 404, 409 |
+| POST | `/api/v1/rentals` | 201 + `Location` | 400, 404, 409 |
+| GET | `/api/v1/rentals/{id}` | 200 | 404 |
+| POST | `/api/v1/rentals/{id}/cancel` | 200 | 404, 409 |
+
+Бизнес-правила бронирования — в начале [app/services/rental_service.py](app/services/rental_service.py); ошибки предметной области переводятся в коды ответа в одном месте — [app/api/errors.py](app/api/errors.py). Водитель передаётся в теле запроса (`driver_id`), пока нет аутентификации.
 
 ## Ключевые архитектурные решения
 

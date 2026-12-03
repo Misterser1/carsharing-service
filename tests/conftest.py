@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.main import create_app
 from app.services.vehicle_service import VehicleService
-from tests.fakes import FakeDatabase, InMemoryVehicleRepository
+from tests.fakes import FakeDatabase, FakeUnitOfWork, InMemoryVehicleRepository
 
 DB_ENV = {
     "db_host": "localhost",
@@ -26,10 +26,20 @@ def database() -> FakeDatabase:
 
 
 @pytest.fixture
-def client(settings: Settings, database: FakeDatabase) -> TestClient:
-    # API-тесты без PostgreSQL: репозиторий в памяти с тем же интерфейсом
-    app = create_app(settings, database=database, vehicle_repository=InMemoryVehicleRepository())
+def client(settings: Settings, database: FakeDatabase, uow: FakeUnitOfWork) -> TestClient:
+    # API-тесты без PostgreSQL: репозитории в памяти с теми же интерфейсами
+    app = create_app(
+        settings,
+        database=database,
+        vehicle_repository=uow.vehicles,
+        uow_factory=lambda: uow,
+    )
     return TestClient(app)
+
+
+@pytest.fixture
+def uow() -> FakeUnitOfWork:
+    return FakeUnitOfWork()
 
 
 @pytest.fixture

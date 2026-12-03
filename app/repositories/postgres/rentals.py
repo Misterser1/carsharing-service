@@ -51,12 +51,10 @@ class PostgresRentalRepository(RentalRepository):
         return rental
 
     def get_by_id(self, rental_id: UUID) -> Rental:
-        with self._db.connection() as conn, translate_errors(ENTITY, MESSAGES):
-            cur = conn.cursor(row_factory=class_row(Rental))
-            rental = cur.execute(SELECT_RENTAL + "WHERE id = %(id)s", {"id": rental_id}).fetchone()
-        if rental is None:
-            raise _not_found(rental_id)
-        return rental
+        return self._fetch_one(SELECT_RENTAL + "WHERE id = %(id)s", rental_id)
+
+    def get_for_update(self, rental_id: UUID) -> Rental:
+        return self._fetch_one(SELECT_RENTAL + "WHERE id = %(id)s FOR UPDATE", rental_id)
 
     def list(self, limit: int, offset: int) -> list[Rental]:
         limit, offset = normalize_page(limit, offset)
@@ -71,11 +69,46 @@ class PostgresRentalRepository(RentalRepository):
             cur = conn.cursor(row_factory=class_row(Rental))
             return cur.execute(query, {"limit": limit, "offset": offset}).fetchall()
 
+    def update(self, rental: Rental) -> Rental:
+        query = """
+            UPDATE rentals
+            SET status = %(status)s, started_at = %(started_at)s, ended_at = %(ended_at)s,
+                end_location_id = %(end_location_id)s,
+                start_odometer_km = %(start_odometer_km)s, end_odometer_km = %(end_odometer_km)s,
+                start_fuel_pct = %(start_fuel_pct)s, end_fuel_pct = %(end_fuel_pct)s,
+                total_amount = %(total_amount)s
+            WHERE id = %(id)s
+        """
+        params = {
+            "id": rental.id,
+            "status": rental.status,
+            "started_at": rental.started_at,
+            "ended_at": rental.ended_at,
+            "end_location_id": rental.end_location_id,
+            "start_odometer_km": rental.start_odometer_km,
+            "end_odometer_km": rental.end_odometer_km,
+            "start_fuel_pct": rental.start_fuel_pct,
+            "end_fuel_pct": rental.end_fuel_pct,
+            "total_amount": rental.total_amount,
+        }
+        with self._db.connection() as conn, translate_errors(ENTITY, MESSAGES):
+            if conn.execute(query, params).rowcount == 0:
+                raise _not_found(rental.id)
+        return rental
+
     def delete(self, rental_id: UUID) -> None:
         with self._db.connection() as conn, translate_errors(ENTITY, MESSAGES):
             cur = conn.execute("DELETE FROM rentals WHERE id = %(id)s", {"id": rental_id})
             if cur.rowcount == 0:
                 raise _not_found(rental_id)
+
+    def _fetch_one(self, query: str, rental_id: UUID) -> Rental:
+        with self._db.connection() as conn, translate_errors(ENTITY, MESSAGES):
+            cur = conn.cursor(row_factory=class_row(Rental))
+            rental = cur.execute(query, {"id": rental_id}).fetchone()
+        if rental is None:
+            raise _not_found(rental_id)
+        return rental
 
 
 def _not_found(rental_id: UUID) -> NotFoundError:

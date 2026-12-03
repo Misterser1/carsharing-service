@@ -32,12 +32,10 @@ class VehicleService:
         *,
         status: VehicleStatus | None = None,
         location_id: int | None = None,
-        page: int = 1,
-        page_size: int = 20,
+        limit: int = 20,
+        offset: int = 0,
     ) -> tuple[list[Vehicle], int]:
-        items = self._repository.list(
-            page_size, (page - 1) * page_size, status=status, location_id=location_id
-        )
+        items = self._repository.list(limit, offset, status=status, location_id=location_id)
         total = self._repository.count(status=status, location_id=location_id)
         return items, total
 

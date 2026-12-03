@@ -41,6 +41,18 @@ class VehicleUpdateRequest(BaseModel):
         return self
 
 
+class VehicleReplaceRequest(BaseModel):
+    """PUT: полное изменение — передаются все изменяемые поля (location_id может быть null)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    location_id: int | None
+    color: str = Field(min_length=1, max_length=30)
+    status: VehicleStatus
+    odometer_km: int = Field(ge=0)
+    fuel_level_pct: int = Field(ge=0, le=100)
+
+
 class VehicleResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

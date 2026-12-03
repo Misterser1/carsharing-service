@@ -130,3 +130,17 @@ def test_concurrent_reservations_no_double_booking(
     assert isinstance(errors[0], ConflictError | AlreadyExistsError)
     assert len(rentals.list(10, 0)) == 1
     assert vehicles.get_by_id(vehicle.id).status == VehicleStatus.RESERVED
+
+
+def test_cancel_reservation(service, users, vehicles, rentals, model_id, tariff_id):
+    """Отмена в одной транзакции: бронь CANCELLED, автомобиль снова AVAILABLE; повтор — 409."""
+    driver = users.create(make_user())
+    vehicle = vehicles.create(make_vehicle(model_id))
+    rental = service.reserve(driver_id=driver.id, vehicle_id=vehicle.id, tariff_id=tariff_id)
+
+    service.cancel(rental.id)
+
+    assert rentals.get_by_id(rental.id).status == RentalStatus.CANCELLED
+    assert vehicles.get_by_id(vehicle.id).status == VehicleStatus.AVAILABLE
+    with pytest.raises(ConflictError, match="RESERVED"):
+        service.cancel(rental.id)

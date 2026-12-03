@@ -3,6 +3,7 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
+from app.domain.user import User
 from app.main import create_app
 from tests.fakes import InMemoryVehicleRepository
 
@@ -126,3 +127,76 @@ def test_root_redirects_to_docs(client):
 
     assert response.status_code == 307
     assert response.headers["location"] == "/docs"
+
+
+# --- ЛР7: PUT, Location, аренды ------------------------------------------------------------
+
+
+def test_create_returns_location(client, vehicle_payload):
+    response = client.post("/api/v1/vehicles", json=vehicle_payload)
+
+    assert response.status_code == 201
+    assert response.headers["location"] == f"/api/v1/vehicles/{response.json()['id']}"
+
+
+def test_put_replaces_vehicle(client, vehicle_payload):
+    vehicle_id = client.post("/api/v1/vehicles", json=vehicle_payload).json()["id"]
+    body = {
+        "location_id": None,
+        "color": "чёрный",
+        "status": "MAINTENANCE",
+        "odometer_km": 120,
+        "fuel_level_pct": 80,
+    }
+
+    response = client.put(f"/api/v1/vehicles/{vehicle_id}", json=body)
+
+    assert response.status_code == 200
+    assert {k: response.json()[k] for k in body} == body
+    # PUT — полная замена: без обязательного поля это ошибка, а не частичное изменение
+    partial = client.put(f"/api/v1/vehicles/{vehicle_id}", json={"color": "синий"})
+    assert partial.status_code == 400
+
+
+def test_rental_flow(client, uow, vehicle_payload):
+    driver = uow.users.create(
+        User(email="d@example.com", phone="+71", password_hash="secret", full_name="Водитель")
+    )
+    vehicle = client.post("/api/v1/vehicles", json=vehicle_payload).json()
+    body = {
+        "driver_id": str(driver.id),
+        "vehicle_id": vehicle["id"],
+        "tariff_id": 1,
+        "start_location_id": vehicle["location_id"],
+    }
+
+    wrong_place = client.post("/api/v1/rentals", json={**body, "start_location_id": 99})
+    created = client.post("/api/v1/rentals", json=body)
+    rental_id = created.json()["id"]
+    busy = client.post("/api/v1/rentals", json=body)
+
+    assert wrong_place.status_code == 400
+    assert wrong_place.json()["code"] == "VEHICLE_NOT_AT_LOCATION"
+    assert created.status_code == 201
+    assert created.headers["location"] == f"/api/v1/rentals/{rental_id}"
+    assert "password" not in created.text
+    assert busy.status_code == 409
+    assert client.get(f"/api/v1/rentals/{rental_id}").json()["status"] == "RESERVED"
+    assert client.post(f"/api/v1/rentals/{rental_id}/cancel").status_code == 200
+    assert client.post(f"/api/v1/rentals/{rental_id}/cancel").status_code == 409
+    assert client.get(f"/api/v1/rentals/{uuid4()}").status_code == 404
+
+
+def test_list_with_limit_and_offset(client, vehicle_payload):
+    for i in range(3):
+        client.post(
+            "/api/v1/vehicles",
+            json={**vehicle_payload, "plate_number": f"C{i}00CC777", "vin": f"XW8ZZZ61ZJG10000{i}"},
+        )
+
+    first = client.get("/api/v1/vehicles", params={"limit": 2}).json()
+    rest = client.get("/api/v1/vehicles", params={"limit": 2, "offset": 2}).json()
+
+    assert len(first["items"]) == 2 and first["total"] == 3
+    assert len(rest["items"]) == 1
+    assert {v["id"] for v in first["items"]}.isdisjoint(v["id"] for v in rest["items"])

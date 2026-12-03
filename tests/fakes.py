@@ -9,8 +9,17 @@ import threading
 from uuid import UUID, uuid4
 
 from app.domain.errors import AlreadyExistsError, NotFoundError
+from app.domain.rental import OPEN_RENTAL_STATUSES, Rental
+from app.domain.user import User
 from app.domain.vehicle import Vehicle, VehicleStatus, utcnow
-from app.repositories.interfaces import VehicleRepository, normalize_page
+from app.repositories.interfaces import (
+    RentalRepository,
+    UnitOfWork,
+    UserRepository,
+    VehicleRepository,
+    normalize_page,
+)
+from app.repositories.postgres.rentals import MESSAGES as RENTAL_MESSAGES
 from app.repositories.postgres.vehicles import MESSAGES
 
 
@@ -103,3 +112,105 @@ def _not_found(vehicle_id: UUID | None) -> NotFoundError:
     return NotFoundError(
         "VEHICLE_NOT_FOUND", "Автомобиль не найден", {"vehicle_id": str(vehicle_id)}
     )
+
+
+class InMemoryUserRepository(UserRepository):
+    def __init__(self) -> None:
+        self._items: dict[UUID, User] = {}
+
+    def create(self, user: User) -> User:
+        user.id = uuid4()
+        user.created_at = user.updated_at = utcnow()
+        self._items[user.id] = copy.deepcopy(user)
+        return user
+
+    def get_by_id(self, user_id: UUID) -> User:
+        if user_id not in self._items:
+            raise NotFoundError("USER_NOT_FOUND", "Пользователь не найден")
+        return copy.deepcopy(self._items[user_id])
+
+    def get_by_email(self, email: str) -> User:
+        for user in self._items.values():
+            if user.email == email:
+                return copy.deepcopy(user)
+        raise NotFoundError("USER_NOT_FOUND", "Пользователь не найден")
+
+    # объявлен до метода list(): ниже имя list в классе указывает уже на метод
+    def _all(self) -> list[User]:
+        return [copy.deepcopy(u) for u in self._items.values()]
+
+    def list(self, limit: int, offset: int) -> list[User]:
+        limit, offset = normalize_page(limit, offset)
+        return self._all()[offset : offset + limit]
+
+    def delete(self, user_id: UUID) -> None:
+        if self._items.pop(user_id, None) is None:
+            raise NotFoundError("USER_NOT_FOUND", "Пользователь не найден")
+
+
+class InMemoryRentalRepository(RentalRepository):
+    """Как в PostgreSQL: у водителя одна незавершённая аренда (ux_rentals_driver_open)."""
+
+    def __init__(self) -> None:
+        self._items: dict[UUID, Rental] = {}
+
+    def create(self, rental: Rental) -> Rental:
+        if any(
+            r.driver_id == rental.driver_id and r.status in OPEN_RENTAL_STATUSES
+            for r in self._items.values()
+        ):
+            raise AlreadyExistsError(
+                "RENTAL_ALREADY_EXISTS",
+                RENTAL_MESSAGES["ux_rentals_driver_open"],
+                {"constraint": "ux_rentals_driver_open"},
+            )
+        rental.id = uuid4()
+        rental.reserved_at = utcnow()
+        self._items[rental.id] = copy.deepcopy(rental)
+        return rental
+
+    def get_by_id(self, rental_id: UUID) -> Rental:
+        if rental_id not in self._items:
+            raise NotFoundError("RENTAL_NOT_FOUND", "Аренда не найдена")
+        return copy.deepcopy(self._items[rental_id])
+
+    def get_for_update(self, rental_id: UUID) -> Rental:
+        return self.get_by_id(rental_id)
+
+    def _all(self) -> list[Rental]:
+        return [copy.deepcopy(r) for r in self._items.values()]
+
+    def list(self, limit: int, offset: int) -> list[Rental]:
+        limit, offset = normalize_page(limit, offset)
+        return self._all()[offset : offset + limit]
+
+    def update(self, rental: Rental) -> Rental:
+        if rental.id not in self._items:
+            raise NotFoundError("RENTAL_NOT_FOUND", "Аренда не найдена")
+        self._items[rental.id] = copy.deepcopy(rental)
+        return rental
+
+    def delete(self, rental_id: UUID) -> None:
+        if self._items.pop(rental_id, None) is None:
+            raise NotFoundError("RENTAL_NOT_FOUND", "Аренда не найдена")
+
+
+class FakeUnitOfWork(UnitOfWork):
+    """Репозитории в памяти вместо транзакции PostgreSQL; фиксирует, как завершился блок."""
+
+    def __init__(self) -> None:
+        self.users = InMemoryUserRepository()
+        self.locations = None  # сервису аренд не нужен
+        self.vehicles = InMemoryVehicleRepository()
+        self.rentals = InMemoryRentalRepository()
+        self.committed = 0
+        self.rolled_back = 0
+
+    def __enter__(self) -> "FakeUnitOfWork":
+        return self
+
+    def __exit__(self, exc_type, exc, tb) -> None:
+        if exc_type is None:
+            self.committed += 1
+        else:
+            self.rolled_back += 1

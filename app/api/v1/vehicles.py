@@ -14,6 +14,7 @@ from app.schemas.common import ErrorResponse
 from app.schemas.vehicle import (
     VehicleCreateRequest,
     VehicleListResponse,
+    VehicleReplaceRequest,
     VehicleResponse,
     VehicleUpdateRequest,
 )
@@ -39,14 +40,19 @@ def list_vehicles(
     location_id: int | None = None,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    limit: Annotated[int | None, Query(ge=1, le=100)] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
 ) -> VehicleListResponse:
+    # limit/offset (ЛР7) или page/page_size (ЛР2): limit, если передан, важнее
+    if limit is None:
+        limit, offset = page_size, (page - 1) * page_size
     items, total = service.list_vehicles(
-        status=status_filter, location_id=location_id, page=page, page_size=page_size
+        status=status_filter, location_id=location_id, limit=limit, offset=offset
     )
     return VehicleListResponse(
         items=[VehicleResponse.model_validate(v) for v in items],
-        page=page,
-        page_size=page_size,
+        page=offset // limit + 1,
+        page_size=limit,
         total=total,
     )
 
@@ -58,8 +64,11 @@ def list_vehicles(
     summary="Добавить автомобиль в автопарк",
     responses={400: ERRORS[400], 409: ERRORS[409]},
 )
-def create_vehicle(body: VehicleCreateRequest, service: VehicleServiceDep) -> VehicleResponse:
+def create_vehicle(
+    body: VehicleCreateRequest, response: Response, service: VehicleServiceDep
+) -> VehicleResponse:
     vehicle = service.create_vehicle(**body.model_dump())
+    response.headers["Location"] = f"/api/v1/vehicles/{vehicle.id}"
     return VehicleResponse.model_validate(vehicle)
 
 
@@ -71,6 +80,20 @@ def create_vehicle(body: VehicleCreateRequest, service: VehicleServiceDep) -> Ve
 )
 def get_vehicle(vehicle_id: UUID, service: VehicleServiceDep) -> VehicleResponse:
     return VehicleResponse.model_validate(service.get_vehicle(vehicle_id))
+
+
+@router.put(
+    "/{vehicle_id}",
+    response_model=VehicleResponse,
+    summary="Полностью изменить автомобиль",
+    responses=ERRORS,
+)
+def replace_vehicle(
+    vehicle_id: UUID, body: VehicleReplaceRequest, service: VehicleServiceDep
+) -> VehicleResponse:
+    # те же бизнес-правила, что и у PATCH, но изменяемые поля передаются все
+    vehicle = service.update_vehicle(vehicle_id, body.model_dump())
+    return VehicleResponse.model_validate(vehicle)
 
 
 @router.patch(

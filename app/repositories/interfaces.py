@@ -102,7 +102,15 @@ class RentalRepository(ABC):
     def get_by_id(self, rental_id: UUID) -> Rental: ...
 
     @abstractmethod
+    def get_for_update(self, rental_id: UUID) -> Rental:
+        """Читает аренду и блокирует её строку до конца текущей транзакции."""
+
+    @abstractmethod
     def list(self, limit: int, offset: int) -> list[Rental]: ...
+
+    @abstractmethod
+    def update(self, rental: Rental) -> Rental:
+        """Сохраняет статус, время начала/окончания, показания и итоговую сумму."""
 
     @abstractmethod
     def delete(self, rental_id: UUID) -> None: ...

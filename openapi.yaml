@@ -208,6 +208,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Limit'
+        - $ref: '#/components/parameters/Offset'
         - in: query
           name: status
           schema:
@@ -244,6 +246,11 @@ paths:
       responses:
         '201':
           description: Автомобиль создан
+          headers:
+            Location:
+              description: Адрес созданного ресурса
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -279,6 +286,35 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '404':
           $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Vehicles]
+      summary: Полностью изменить автомобиль
+      operationId: replaceVehicle
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VehicleReplaceRequest'
+      responses:
+        '200':
+          description: Автомобиль изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Vehicle'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
     patch:
       tags: [Vehicles]
       summary: Изменить автомобиль или его статус
@@ -361,17 +397,32 @@ paths:
               $ref: '#/components/schemas/RentalCreateRequest'
       responses:
         '201':
-          description: Автомобиль забронирован, депозит заблокирован
+          description: Автомобиль забронирован
+          headers:
+            Location:
+              description: Адрес созданного ресурса
+              schema:
+                type: string
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rental'
         '400':
-          $ref: '#/components/responses/BadRequest'
+          description: Ошибка валидации или автомобиль находится на другой парковке
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: Водитель или автомобиль не найдены
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '409':
-          description: Автомобиль занят или у водителя уже есть открытая аренда
+          description: Автомобиль занят, водитель заблокирован или у него уже есть открытая аренда
           content:
             application/json:
               schema:
@@ -655,6 +706,22 @@ components:
         type: integer
         minimum: 1
         default: 1
+    Limit:
+      name: limit
+      in: query
+      description: Сколько записей вернуть (если задан, page и page_size не используются)
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+    Offset:
+      name: offset
+      in: query
+      description: Сколько записей пропустить (вместе с limit)
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
     PageSize:
       name: page_size
       in: query
@@ -900,6 +967,26 @@ components:
           type: integer
           minimum: 0
           maximum: 100
+    VehicleReplaceRequest:
+      type: object
+      description: Полная замена изменяемых полей автомобиля (PUT) — передаются все поля
+      required: [location_id, color, status, odometer_km, fuel_level_pct]
+      properties:
+        location_id:
+          type: integer
+          nullable: true
+        color:
+          type: string
+          maxLength: 30
+        status:
+          $ref: '#/components/schemas/VehicleStatus'
+        odometer_km:
+          type: integer
+          minimum: 0
+        fuel_level_pct:
+          type: integer
+          minimum: 0
+          maximum: 100
     VehicleModel:
       type: object
       required: [id, brand, model, seats, transmission, fuel_type]
@@ -968,8 +1055,12 @@ components:
       enum: [RESERVED, ACTIVE, COMPLETED, CANCELLED, EXPIRED]
     RentalCreateRequest:
       type: object
-      required: [vehicle_id, tariff_id, start_location_id]
+      required: [driver_id, vehicle_id, tariff_id, start_location_id]
       properties:
+        driver_id:
+          type: string
+          format: uuid
+          description: Водитель. Передаётся в теле, пока нет аутентификации; потом — из JWT
         vehicle_id:
           type: string
           format: uuid
