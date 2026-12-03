@@ -21,13 +21,19 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.database import Database, DatabaseUnavailableError
 from app.core.logging import setup_logging
-from app.repositories.vehicle_repository import InMemoryVehicleRepository
+from app.repositories.interfaces import VehicleRepository
+from app.repositories.postgres import PostgresVehicleRepository
 
 logger = logging.getLogger(__name__)
 
 
-def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
-    """database передают тесты; по умолчанию подключение создаётся при старте приложения."""
+def create_app(
+    settings: Settings | None = None,
+    database: Database | None = None,
+    vehicle_repository: VehicleRepository | None = None,
+) -> FastAPI:
+    """database и vehicle_repository передают тесты; по умолчанию подключение к БД
+    и репозитории создаются при старте приложения."""
     settings = settings or get_settings()
     setup_logging(settings.log_level)
     logger.info("[CONFIG] Environment variables loaded successfully")
@@ -40,6 +46,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             except DatabaseUnavailableError as exc:
                 logger.error("[DATABASE] %s", exc)
                 raise
+        if app.state.vehicle_repository is None:
+            # репозиторий получает пул соединений и передаётся в сервисы через Depends
+            app.state.vehicle_repository = PostgresVehicleRepository(app.state.database.pool)
         logger.info("[HTTP] Server starting on port %s", settings.http_port)
         yield
         app.state.database.close()
@@ -58,8 +67,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.settings = settings
     app.state.started_at = time.monotonic()
     app.state.database = database
-    # Автопарк пока хранится в памяти; репозиторий на PostgreSQL — в ЛР6
-    app.state.vehicle_repository = InMemoryVehicleRepository()
+    app.state.vehicle_repository = vehicle_repository
 
     if settings.cors_origins:
         app.add_middleware(

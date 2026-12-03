@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.models.vehicle import VehicleStatus
+from app.domain.vehicle import VehicleStatus
 
 
 class VehicleCreateRequest(BaseModel):

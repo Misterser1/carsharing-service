@@ -2,8 +2,8 @@
 
 import pytest
 
-from app.core.exceptions import ConflictError, NotFoundError
-from app.models.vehicle import VehicleStatus
+from app.domain.errors import AlreadyExistsError, ConflictError, NotFoundError
+from app.domain.vehicle import VehicleStatus
 
 
 def test_create_normalizes_plate_and_vin(service, vehicle_payload):
@@ -14,18 +14,19 @@ def test_create_normalizes_plate_and_vin(service, vehicle_payload):
     assert vehicle.fuel_level_pct == 100
 
 
-def test_duplicate_plate_is_conflict(service, vehicle_payload):
+def test_duplicate_plate_already_exists(service, vehicle_payload):
     service.create_vehicle(**vehicle_payload)
 
-    with pytest.raises(ConflictError) as exc:
+    with pytest.raises(AlreadyExistsError) as exc:
         service.create_vehicle(**{**vehicle_payload, "vin": "XW8ZZZ61ZJG000002"})
     assert exc.value.code == "VEHICLE_ALREADY_EXISTS"
+    assert exc.value.details == {"constraint": "uq_vehicles_plate_number"}
 
 
-def test_duplicate_vin_is_conflict(service, vehicle_payload):
+def test_duplicate_vin_already_exists(service, vehicle_payload):
     service.create_vehicle(**vehicle_payload)
 
-    with pytest.raises(ConflictError):
+    with pytest.raises(AlreadyExistsError, match="VIN"):
         service.create_vehicle(**{**vehicle_payload, "plate_number": "B456CD777"})
 
 

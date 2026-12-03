@@ -1,16 +1,17 @@
 """Бизнес-логика автопарка.
 
-Здесь живут правила предметной области: уникальность госномера и VIN,
-допустимые переходы статусов, запрет списания автомобиля в аренде.
+Здесь живут правила предметной области: допустимые переходы статусов, пробег не уменьшается,
+нельзя списать автомобиль в аренде. Уникальность госномера и VIN гарантирует хранилище
+(ограничения UNIQUE): репозиторий сообщает о нарушении через AlreadyExistsError.
 Сервис не знает ни про HTTP, ни про то, где хранятся данные.
 """
 
 from typing import Any
 from uuid import UUID
 
-from app.core.exceptions import ConflictError, NotFoundError
-from app.models.vehicle import Vehicle, VehicleStatus, utcnow
-from app.repositories.vehicle_repository import VehicleRepository
+from app.domain.errors import ConflictError
+from app.domain.vehicle import Vehicle, VehicleStatus
+from app.repositories.interfaces import VehicleRepository
 
 # Статусы, которые оператор может выставить вручную через PATCH.
 # RESERVED и RENTED ставит только сценарий аренды, DECOMMISSIONED — только списание (DELETE).
@@ -34,22 +35,14 @@ class VehicleService:
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[Vehicle], int]:
-        return self._repository.list(
-            status=status,
-            location_id=location_id,
-            offset=(page - 1) * page_size,
-            limit=page_size,
+        items = self._repository.list(
+            page_size, (page - 1) * page_size, status=status, location_id=location_id
         )
+        total = self._repository.count(status=status, location_id=location_id)
+        return items, total
 
     def get_vehicle(self, vehicle_id: UUID) -> Vehicle:
-        vehicle = self._repository.get(vehicle_id)
-        if vehicle is None:
-            raise NotFoundError(
-                "VEHICLE_NOT_FOUND",
-                "Автомобиль не найден",
-                {"vehicle_id": str(vehicle_id)},
-            )
-        return vehicle
+        return self._repository.get_by_id(vehicle_id)
 
     def create_vehicle(
         self,
@@ -62,32 +55,16 @@ class VehicleService:
         location_id: int | None = None,
         feature_ids: list[int] | None = None,
     ) -> Vehicle:
-        plate_number = plate_number.strip().upper()
-        vin = vin.strip().upper()
-
-        if self._repository.get_by_plate_number(plate_number):
-            raise ConflictError(
-                "VEHICLE_ALREADY_EXISTS",
-                "Автомобиль с таким госномером уже зарегистрирован",
-                {"plate_number": plate_number},
-            )
-        if self._repository.get_by_vin(vin):
-            raise ConflictError(
-                "VEHICLE_ALREADY_EXISTS",
-                "Автомобиль с таким VIN уже зарегистрирован",
-                {"vin": vin},
-            )
-
         vehicle = Vehicle(
             model_id=model_id,
-            plate_number=plate_number,
-            vin=vin,
+            plate_number=plate_number.strip().upper(),
+            vin=vin.strip().upper(),
             year=year,
             color=color,
             location_id=location_id,
             feature_ids=list(dict.fromkeys(feature_ids or [])),
         )
-        return self._repository.add(vehicle)
+        return self._repository.create(vehicle)
 
     def update_vehicle(self, vehicle_id: UUID, changes: dict[str, Any]) -> Vehicle:
         vehicle = self.get_vehicle(vehicle_id)
@@ -115,7 +92,6 @@ class VehicleService:
 
         for field_name, value in changes.items():
             setattr(vehicle, field_name, value)
-        vehicle.updated_at = utcnow()
         return self._repository.update(vehicle)
 
     def decommission_vehicle(self, vehicle_id: UUID) -> None:
@@ -132,5 +108,4 @@ class VehicleService:
 
         vehicle.status = VehicleStatus.DECOMMISSIONED
         vehicle.location_id = None
-        vehicle.updated_at = utcnow()
         self._repository.update(vehicle)

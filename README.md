@@ -16,7 +16,8 @@
 | 3 | Базовый каркас приложения, Clean / Layered Architecture, настройка окружения | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab3.md), [app/](app/), [tests/](tests/), [.env.example](.env.example) |
 | 4 | Контейнеризация приложения с Docker, оптимальный Dockerfile | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab4.md), [Dockerfile](Dockerfile), [.dockerignore](.dockerignore) |
 | 5 | Интеграция с PostgreSQL, миграции схемы БД, Docker Compose | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab5.md), [migrations/](migrations/), [docker-compose.yml](docker-compose.yml) |
-| 6+ | Репозитории на PostgreSQL, аутентификация и т. д. | ⏳ | — |
+| 6 | Слой доступа к данным (паттерн Repository) | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab6.md), [app/repositories/](app/repositories/), [tests/integration/](tests/integration/) |
+| 7+ | Аутентификация и т. д. | ⏳ | — |
 
 ## Структура репозитория
 
@@ -29,19 +30,21 @@
 ├── .dockerignore             # что не попадает в контекст сборки образа (ЛР4)
 ├── docker-compose.yml        # db (PostgreSQL 16) + migrate (golang-migrate) + app (ЛР5)
 ├── migrations/               # версионируемые SQL-миграции схемы БД (ЛР5)
-│   ├── 000001_init_schema.up.sql
-│   └── 000001_init_schema.down.sql
+│   ├── 000001_init_schema.up.sql / .down.sql     # таблицы, ENUM, ограничения, индексы
+│   └── 000002_reference_data.up.sql / .down.sql  # справочники: классы, опции, модели (ЛР6)
+├── scripts/prepare_test_db.sh  # тестовая БД для интеграционных тестов (ЛР6)
 ├── app/                      # серверное приложение (ЛР3)
 │   ├── main.py               # сборка FastAPI: настройки, middleware, обработчики ошибок, роутеры
 │   ├── __main__.py           # запуск через `python -m app`
 │   ├── api/                  # HTTP-слой: роутеры, зависимости (DI), формат ошибок, request_id
 │   │   └── v1/               # эндпоинты /api/v1/...
-│   ├── services/             # бизнес-логика (правила предметной области)
-│   ├── repositories/         # доступ к данным: интерфейс + реализация в памяти
-│   ├── models/               # доменные сущности
+│   ├── services/             # бизнес-логика: автопарк, бронирование в одной транзакции
+│   ├── repositories/         # интерфейсы репозиториев (ЛР6)
+│   │   └── postgres/         # реализации на PostgreSQL, перевод ошибок СУБД, Unit of Work
+│   ├── domain/               # доменные модели и доменные ошибки
 │   ├── schemas/              # Pydantic-схемы запросов и ответов
-│   └── core/                 # конфигурация (env), пул соединений с PostgreSQL, логирование, исключения
-├── tests/                    # pytest: конфигурация, подключение к БД, сервис, API
+│   └── core/                 # конфигурация (env), пул соединений с PostgreSQL, логирование
+├── tests/                    # pytest: модульные (сервис, API — без БД) и integration/ (репозитории)
 ├── requirements.txt          # зависимости приложения
 ├── requirements-dev.txt      # + зависимости для тестов и линтера
 ├── pyproject.toml            # настройки pytest и ruff
@@ -52,6 +55,7 @@
     ├── lab3.md               # отчёт ЛР3: структура, окружение, демонстрация, контрольные вопросы
     ├── lab4.md               # отчёт ЛР4: Dockerfile, сборка и запуск контейнера, контрольные вопросы
     ├── lab5.md               # отчёт ЛР5: миграции, Docker Compose, проверка, контрольные вопросы
+    ├── lab6.md               # отчёт ЛР6: репозитории, ошибки СУБД, интеграционные тесты, вопросы
     └── diagrams/
         ├── c4-context.puml   # C4 Level 1 — System Context (PlantUML + C4-PlantUML)
         ├── c4-container.puml # C4 Level 2 — Container
@@ -105,11 +109,19 @@ python -m app                        # DB_HOST=localhost из .env
 Тесты и линтер:
 
 ```bash
-pytest
+pytest                               # модульные тесты — без БД; интеграционные пропускаются
 ruff check .
 ```
 
-Сейчас реализованы `GET /api/v1/health` (и `/health` без префикса) с проверкой доступности PostgreSQL и управление автопарком `/api/v1/vehicles` (список с фильтрами и пагинацией, создание, получение, изменение, списание) — сквозной пример, проходящий через все слои. Приложение подключается к PostgreSQL через пул соединений, но автопарк пока хранится в памяти: репозиторий на PostgreSQL — в ЛР6, аутентификация по JWT — в следующих работах.
+Интеграционные тесты репозиториев работают на отдельной базе `carsharing_test` в контейнере `db`:
+
+```bash
+bash scripts/prepare_test_db.sh      # создаёт carsharing_test и применяет к ней миграции
+export TEST_DATABASE_URL=...         # строка, которую напечатал скрипт
+pytest -v                            # все тесты, включая tests/integration/
+```
+
+Сейчас реализованы `GET /api/v1/health` (и `/health` без префикса) с проверкой доступности PostgreSQL и управление автопарком `/api/v1/vehicles` (список с фильтрами и пагинацией, создание, получение, изменение, списание) — сквозной пример, проходящий через все слои до PostgreSQL. Для создания автомобиля нужен `model_id` из справочника `vehicle_models` (миграция `000002`). Аутентификация по JWT — в следующих работах.
 
 Приложение не стартует без обязательных переменных `DB_*` (пишет, каких не хватает) и без доступной БД (10 попыток подключения с растущей паузой).
 
@@ -122,16 +134,16 @@ HTTP-запрос
 api/         роутеры: разбор запроса, валидация схем, коды ответа        ← знает про HTTP
    │  вызывает
    ▼
-services/    бизнес-правила: уникальность госномера и VIN,                ← не знает про HTTP и БД
-   │         допустимые переходы статусов, запрет списания авто в аренде
+services/    бизнес-правила: допустимые переходы статусов,                ← не знает про HTTP и БД
+   │         запрет списания авто в аренде, бронирование
    │  через интерфейс VehicleRepository
    ▼
-repositories/ хранение: сейчас InMemoryVehicleRepository, потом PostgreSQL ← знает про хранилище
+repositories/ PostgresVehicleRepository: SQL, перевод ошибок СУБД          ← знает про хранилище
 ```
 
 - Зависимости направлены только вниз: `api → services → repositories`. Сервис получает репозиторий через конструктор (`VehicleService(repository)`), а не создаёт его сам, поэтому хранилище меняется без правок бизнес-логики.
-- Сервис бросает доменные исключения (`NotFoundError`, `ConflictError` из `app/core/exceptions.py`), а API-слой переводит их в HTTP-коды 404 / 409 и единый ответ `ErrorResponse` из спецификации.
-- Связывание слоёв — в `app/api/deps.py` через `Depends` FastAPI; в тестах сервис проверяется отдельно, без HTTP.
+- Сервисы и репозитории бросают доменные ошибки из `app/domain/errors.py` (`NotFoundError`, `AlreadyExistsError`, `ConflictError`, `InvalidInputError`), а API-слой переводит их в HTTP-коды 404 / 409 / 409 / 400 и единый ответ `ErrorResponse` из спецификации.
+- Связывание слоёв — в `app/main.py` (репозиторий создаётся с пулом соединений) и `app/api/deps.py` через `Depends` FastAPI; в модульных тестах сервису передаётся репозиторий в памяти с тем же интерфейсом.
 
 ### Переменные окружения
 
@@ -182,6 +194,6 @@ powershell -ExecutionPolicy Bypass -File docs\diagrams\render.ps1  # Windows Pow
 
 ## Схема БД и миграции
 
-Схема ведётся версионируемыми миграциями в [migrations/](migrations/) (формат [golang-migrate](https://github.com/golang-migrate/migrate)): `000001_init_schema` создаёт 13 ENUM-типов и 15 таблиц по ERD из ЛР1 с первичными и внешними ключами (правила `ON DELETE` выбраны явно и описаны в начале файла), `NOT NULL`, `UNIQUE`, `CHECK` и индексами на всех столбцах внешних ключей. Миграции применяет сервис `migrate` при `docker compose up`, номер применённой версии хранится в таблице `schema_migrations`.
+Схема ведётся версионируемыми миграциями в [migrations/](migrations/) (формат [golang-migrate](https://github.com/golang-migrate/migrate)): `000001_init_schema` создаёт 13 ENUM-типов и 15 таблиц по ERD из ЛР1 с первичными и внешними ключами (правила `ON DELETE` выбраны явно и описаны в начале файла), `NOT NULL`, `UNIQUE`, `CHECK` и индексами на всех столбцах внешних ключей; `000002_reference_data` заполняет справочники классов автомобилей, опций оснащения и моделей. Миграции применяет сервис `migrate` при `docker compose up`, номер применённой версии хранится в таблице `schema_migrations`.
 
 [db/schema.sql](db/schema.sql) — исходный DDL из ЛР1, оставлен как артефакт проектирования.

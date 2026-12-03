@@ -6,7 +6,7 @@ from fastapi import Depends, Request
 
 from app.core.config import Settings
 from app.core.database import Database
-from app.repositories.vehicle_repository import VehicleRepository
+from app.repositories.interfaces import VehicleRepository
 from app.services.vehicle_service import VehicleService
 
 

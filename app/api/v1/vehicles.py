@@ -9,7 +9,7 @@ from uuid import UUID
 from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import VehicleServiceDep
-from app.models.vehicle import VehicleStatus
+from app.domain.vehicle import VehicleStatus
 from app.schemas.common import ErrorResponse
 from app.schemas.vehicle import (
     VehicleCreateRequest,

@@ -3,8 +3,8 @@ from fastapi.testclient import TestClient
 
 from app.core.config import Settings
 from app.main import create_app
-from app.repositories.vehicle_repository import InMemoryVehicleRepository
 from app.services.vehicle_service import VehicleService
+from tests.fakes import FakeDatabase, InMemoryVehicleRepository
 
 DB_ENV = {
     "db_host": "localhost",
@@ -12,20 +12,6 @@ DB_ENV = {
     "db_password": "test_password",
     "db_name": "test_db",
 }
-
-
-class FakeDatabase:
-    """Подменяет PostgreSQL в тестах API: доступность задаётся флагом."""
-
-    def __init__(self, up: bool = True) -> None:
-        self.up = up
-        self.closed = False
-
-    def ping(self, timeout: float = 2.0) -> bool:
-        return self.up
-
-    def close(self) -> None:
-        self.closed = True
 
 
 @pytest.fixture
@@ -41,7 +27,9 @@ def database() -> FakeDatabase:
 
 @pytest.fixture
 def client(settings: Settings, database: FakeDatabase) -> TestClient:
-    return TestClient(create_app(settings, database=database))
+    # API-тесты без PostgreSQL: репозиторий в памяти с тем же интерфейсом
+    app = create_app(settings, database=database, vehicle_repository=InMemoryVehicleRepository())
+    return TestClient(app)
 
 
 @pytest.fixture

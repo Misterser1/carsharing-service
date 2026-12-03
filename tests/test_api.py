@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.main import create_app
+from tests.fakes import InMemoryVehicleRepository
 
 
 @pytest.mark.parametrize("path", ["/health", "/api/v1/health"])
@@ -112,7 +113,9 @@ def test_unknown_route_uses_error_response(client):
 
 def test_docs_disabled_in_prod(settings, database):
     prod_settings = settings.model_copy(update={"app_env": "production"})
-    prod = TestClient(create_app(prod_settings, database=database))
+    prod = TestClient(
+        create_app(prod_settings, database=database, vehicle_repository=InMemoryVehicleRepository())
+    )
 
     assert prod.get("/docs").status_code == 404
     assert prod.get("/", follow_redirects=False).headers["location"] == "/api/v1/health"

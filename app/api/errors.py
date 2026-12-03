@@ -9,15 +9,24 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app.core.exceptions import ConflictError, DomainError, NotFoundError
+from app.domain.errors import (
+    AlreadyExistsError,
+    ConflictError,
+    DomainError,
+    InvalidInputError,
+    NotFoundError,
+)
 
 logger = logging.getLogger(__name__)
 
 REQUEST_ID_HEADER = "X-Request-ID"
 
+# Доменная ошибка → HTTP-статус: это решает API-слой, репозитории и сервисы про HTTP не знают
 DOMAIN_STATUS: dict[type[DomainError], int] = {
     NotFoundError: status.HTTP_404_NOT_FOUND,
+    AlreadyExistsError: status.HTTP_409_CONFLICT,
     ConflictError: status.HTTP_409_CONFLICT,
+    InvalidInputError: status.HTTP_400_BAD_REQUEST,
 }
 
 

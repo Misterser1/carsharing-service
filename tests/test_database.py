@@ -1,7 +1,7 @@
 """Подключение к PostgreSQL: повторные попытки и поведение приложения при недоступной БД.
 
-Интеграционный тест с настоящей СУБД запускается, если задан TEST_DB_HOST
-(например, при поднятом `docker compose up -d db`): TEST_DB_HOST=localhost pytest.
+Тест с настоящей СУБД запускается, если задан TEST_DATABASE_URL
+(тестовая БД готовится скриптом scripts/prepare_test_db.sh).
 """
 
 import logging
@@ -9,11 +9,11 @@ import os
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.conninfo import conninfo_to_dict
 
 from app.core.config import Settings
 from app.core.database import Database, DatabaseUnavailableError
 from app.main import create_app
-from tests.conftest import DB_ENV
 
 
 @pytest.fixture
@@ -48,19 +48,17 @@ def test_app_does_not_start_without_database(unreachable):
             pass
 
 
-@pytest.mark.skipif(not os.getenv("TEST_DB_HOST"), reason="нужна настоящая PostgreSQL")
+@pytest.mark.skipif(not os.getenv("TEST_DATABASE_URL"), reason="нужна настоящая PostgreSQL")
 def test_real_database():
+    url = conninfo_to_dict(os.environ["TEST_DATABASE_URL"])
     settings = Settings(
         _env_file=None,
-        **{
-            **DB_ENV,
-            "db_host": os.environ["TEST_DB_HOST"],
-            "db_port": int(os.getenv("TEST_DB_PORT", "5432")),
-            "db_user": os.getenv("TEST_DB_USER", DB_ENV["db_user"]),
-            "db_password": os.getenv("TEST_DB_PASSWORD", DB_ENV["db_password"]),
-            "db_name": os.getenv("TEST_DB_NAME", DB_ENV["db_name"]),
-            "db_max_conns": 3,
-        },
+        db_host=url["host"],
+        db_port=int(url.get("port", 5432)),
+        db_user=url["user"],
+        db_password=url["password"],
+        db_name=url["dbname"],
+        db_max_conns=3,
     )
     database = Database.connect(settings, attempts=1)
     try:
