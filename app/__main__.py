@@ -14,4 +14,5 @@ if __name__ == "__main__":
         port=settings.http_port,
         reload=settings.http_reload,
         log_level=settings.log_level.lower(),
+        access_log=False,  # журнал запросов пишет своё промежуточное ПО (app/api/middleware.py)
     )

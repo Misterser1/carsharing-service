@@ -13,11 +13,8 @@ servers:
 tags:
   - name: Health
   - name: Auth
-  - name: Profile
   - name: Vehicles
   - name: Rentals
-  - name: Tariffs
-  - name: Incidents
 paths:
   /health:
     get:
@@ -132,33 +129,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/Error'
 
-  /api/v1/auth/refresh:
-    post:
-      tags: [Auth]
-      summary: Обновление access-токена
-      operationId: refreshToken
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshTokenRequest'
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '200':
-          description: Новый access-токен выдан
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/TokenResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-
   /api/v1/me:
     get:
-      tags: [Profile]
+      tags: [Auth]
       summary: Получить профиль текущего пользователя
       operationId: getCurrentUser
       security:
@@ -174,58 +147,6 @@ paths:
                 $ref: '#/components/schemas/User'
         '401':
           $ref: '#/components/responses/Unauthorized'
-
-  /api/v1/driver-profile:
-    get:
-      tags: [Profile]
-      summary: Получить профиль водителя
-      operationId: getDriverProfile
-      security:
-        - bearerAuth: []
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '200':
-          description: Данные водительского удостоверения
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DriverProfile'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    put:
-      tags: [Profile]
-      summary: Создать или обновить данные водительского удостоверения
-      operationId: upsertDriverProfile
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/DriverProfileRequest'
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '200':
-          description: Профиль обновлён
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/DriverProfile'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '409':
-          description: Номер удостоверения уже используется
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
 
   /api/v1/vehicles:
     get:
@@ -244,14 +165,12 @@ paths:
           schema:
             $ref: '#/components/schemas/VehicleStatus'
         - in: query
-          name: class_code
-          schema:
-            type: string
-        - in: query
           name: location_id
           schema:
             type: integer
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
         '200':
@@ -275,6 +194,8 @@ paths:
             schema:
               $ref: '#/components/schemas/VehicleCreateRequest'
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
         '201':
@@ -309,6 +230,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
         '200':
@@ -365,6 +288,8 @@ paths:
             schema:
               $ref: '#/components/schemas/VehicleUpdateRequest'
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
         '200':
@@ -388,6 +313,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
         '204':
@@ -402,30 +329,6 @@ paths:
           $ref: '#/components/responses/Conflict'
 
   /api/v1/rentals:
-    get:
-      tags: [Rentals]
-      summary: Получить аренды текущего пользователя
-      operationId: listRentals
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/PageSize'
-        - in: query
-          name: status
-          schema:
-            $ref: '#/components/schemas/RentalStatus'
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '200':
-          description: Список аренд
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RentalListResponse'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
     post:
       tags: [Rentals]
       summary: Забронировать автомобиль
@@ -493,6 +396,8 @@ paths:
       security:
         - bearerAuth: []
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
         '200':
@@ -508,64 +413,6 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
-  /api/v1/rentals/{rentalId}/start:
-    post:
-      tags: [Rentals]
-      summary: Начать поездку
-      operationId: startRental
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/RentalId'
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '200':
-          description: Аренда начата
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Rental'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-
-  /api/v1/rentals/{rentalId}/finish:
-    post:
-      tags: [Rentals]
-      summary: Завершить поездку
-      operationId: finishRental
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/RentalId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RentalFinishRequest'
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '200':
-          description: Поездка завершена, стоимость рассчитана
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Rental'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-
   /api/v1/rentals/{rentalId}/cancel:
     post:
       tags: [Rentals]
@@ -577,6 +424,8 @@ paths:
       parameters:
         - $ref: '#/components/parameters/RentalId'
       responses:
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '500':
           $ref: '#/components/responses/InternalError'
         '200':
@@ -585,159 +434,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rental'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-
-  /api/v1/tariffs:
-    get:
-      tags: [Tariffs]
-      summary: Получить действующие тарифы
-      operationId: listTariffs
-      security:
-        - bearerAuth: []
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '200':
-          description: Список тарифов
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Tariff'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-    post:
-      tags: [Tariffs]
-      summary: Создать тариф
-      operationId: createTariff
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/TariffRequest'
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '201':
-          description: Тариф создан
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Tariff'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-
-  /api/v1/incidents:
-    get:
-      tags: [Incidents]
-      summary: Получить инциденты пользователя
-      operationId: listIncidents
-      security:
-        - bearerAuth: []
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/PageSize'
-        - in: query
-          name: status
-          schema:
-            $ref: '#/components/schemas/IncidentStatus'
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '200':
-          description: Список инцидентов
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Incident'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-    post:
-      tags: [Incidents]
-      summary: Сообщить об инциденте
-      operationId: createIncident
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/IncidentCreateRequest'
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '201':
-          description: Инцидент зарегистрирован
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Incident'
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /api/v1/incidents/{incidentId}:
-    parameters:
-      - $ref: '#/components/parameters/IncidentId'
-    get:
-      tags: [Incidents]
-      summary: Получить инцидент
-      operationId: getIncident
-      security:
-        - bearerAuth: []
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '200':
-          description: Инцидент
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Incident'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '404':
-          $ref: '#/components/responses/NotFound'
-    patch:
-      tags: [Incidents]
-      summary: Рассмотреть инцидент
-      operationId: resolveIncident
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/IncidentResolveRequest'
-      responses:
-        '500':
-          $ref: '#/components/responses/InternalError'
-        '200':
-          description: Инцидент обновлён
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Incident'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -770,14 +466,6 @@ components:
       in: path
       required: true
       description: UUID аренды
-      schema:
-        type: string
-        format: uuid
-    IncidentId:
-      name: incidentId
-      in: path
-      required: true
-      description: UUID инцидента
       schema:
         type: string
         format: uuid
@@ -908,11 +596,12 @@ components:
               example: '2026-12-03T10:00:00Z'
     HealthResponse:
       type: object
-      required: [status, app_name, version, environment, uptime_seconds, db]
+      required: [status, app_name, version, environment, uptime_seconds, db, timestamp]
       properties:
         status:
           type: string
-          enum: [pass, fail]
+          enum: [UP, DOWN]
+          description: UP — экземпляр обслуживает запросы; DOWN — нет (ответ 503)
         app_name:
           type: string
           example: Carsharing Rental API
@@ -928,8 +617,12 @@ components:
           minimum: 0
         db:
           type: string
-          enum: [up, down]
+          enum: [UP, DOWN]
           description: Доступность PostgreSQL (проверка SELECT 1 через пул соединений)
+        timestamp:
+          type: string
+          format: date-time
+          example: '2026-12-17T10:00:00Z'
     RegisterRequest:
       type: object
       required: [email, phone, password, full_name]
@@ -962,12 +655,6 @@ components:
         password:
           type: string
           format: password
-    RefreshTokenRequest:
-      type: object
-      required: [refresh_token]
-      properties:
-        refresh_token:
-          type: string
     TokenResponse:
       type: object
       required: [access_token, token_type, expires_in]
@@ -1003,41 +690,6 @@ components:
         created_at:
           type: string
           format: date-time
-    DriverProfileRequest:
-      type: object
-      required: [birth_date, license_number, license_issued_at, license_expires_at]
-      properties:
-        birth_date:
-          type: string
-          format: date
-        license_number:
-          type: string
-          maxLength: 20
-        license_issued_at:
-          type: string
-          format: date
-        license_expires_at:
-          type: string
-          format: date
-        license_scan_key:
-          type: string
-          maxLength: 255
-    DriverProfile:
-      allOf:
-        - $ref: '#/components/schemas/DriverProfileRequest'
-        - type: object
-          required: [license_status]
-          properties:
-            license_status:
-              $ref: '#/components/schemas/LicenseStatus'
-            verified_by:
-              type: string
-              format: uuid
-              nullable: true
-            verified_at:
-              type: string
-              format: date-time
-              nullable: true
     VehicleStatus:
       type: string
       enum: [AVAILABLE, RESERVED, RENTED, MAINTENANCE, DECOMMISSIONED]
@@ -1178,8 +830,6 @@ components:
               type: number
               format: double
               nullable: true
-            model:
-              $ref: '#/components/schemas/VehicleModel'
             created_at:
               type: string
               format: date-time
@@ -1221,19 +871,6 @@ components:
           minimum: 1
           maximum: 60
           default: 20
-    RentalFinishRequest:
-      type: object
-      required: [end_location_id, end_odometer_km, end_fuel_pct]
-      properties:
-        end_location_id:
-          type: integer
-        end_odometer_km:
-          type: integer
-          minimum: 0
-        end_fuel_pct:
-          type: integer
-          minimum: 0
-          maximum: 100
     DepositHold:
       type: object
       required: [id, amount, currency, status, captured_amount, held_at]
@@ -1315,124 +952,3 @@ components:
           type: number
           format: double
           nullable: true
-        deposit:
-          $ref: '#/components/schemas/DepositHold'
-    RentalListResponse:
-      type: object
-      required: [items, page, page_size, total]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Rental'
-        page:
-          type: integer
-        page_size:
-          type: integer
-        total:
-          type: integer
-    TariffRequest:
-      type: object
-      required: [class_id, name, price_per_minute, price_per_km, price_per_day, deposit_amount]
-      properties:
-        class_id:
-          type: integer
-        name:
-          type: string
-          maxLength: 100
-        price_per_minute:
-          type: number
-          format: double
-          minimum: 0
-        price_per_km:
-          type: number
-          format: double
-          minimum: 0
-        price_per_day:
-          type: number
-          format: double
-          minimum: 0
-        deposit_amount:
-          type: number
-          format: double
-          minimum: 0
-        currency:
-          type: string
-          minLength: 3
-          maxLength: 3
-          default: RUB
-        valid_from:
-          type: string
-          format: date-time
-        valid_to:
-          type: string
-          format: date-time
-          nullable: true
-    Tariff:
-      allOf:
-        - $ref: '#/components/schemas/TariffRequest'
-        - type: object
-          required: [id, is_active]
-          properties:
-            id:
-              type: integer
-            is_active:
-              type: boolean
-    LicenseStatus:
-      type: string
-      enum: [PENDING, VERIFIED, REJECTED]
-    IncidentStatus:
-      type: string
-      enum: [OPEN, UNDER_REVIEW, RESOLVED, REJECTED]
-    IncidentCreateRequest:
-      type: object
-      required: [rental_id, description]
-      properties:
-        rental_id:
-          type: string
-          format: uuid
-        description:
-          type: string
-          minLength: 1
-          maxLength: 5000
-    IncidentResolveRequest:
-      type: object
-      required: [status]
-      properties:
-        status:
-          type: string
-          enum: [RESOLVED, REJECTED]
-        fine_amount:
-          type: number
-          format: double
-          minimum: 0
-          nullable: true
-    Incident:
-      allOf:
-        - $ref: '#/components/schemas/IncidentCreateRequest'
-        - type: object
-          required: [id, reported_by, status, created_at]
-          properties:
-            id:
-              type: string
-              format: uuid
-            reported_by:
-              type: string
-              format: uuid
-            resolved_by:
-              type: string
-              format: uuid
-              nullable: true
-            status:
-              $ref: '#/components/schemas/IncidentStatus'
-            fine_amount:
-              type: number
-              format: double
-              nullable: true
-            created_at:
-              type: string
-              format: date-time
-            resolved_at:
-              type: string
-              format: date-time
-              nullable: true

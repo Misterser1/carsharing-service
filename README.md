@@ -7,6 +7,38 @@
 
 Серверное приложение для краткосрочной аренды автомобилей: водитель находит свободное авто на карте, бронирует его с блокировкой депозита, начинает и завершает поездку; система учитывает пробег и уровень топлива, рассчитывает стоимость и списывает оплату. Оператор автопарка управляет автомобилями, тарифами, верифицирует водителей и разбирает инциденты.
 
+**Что умеет API сейчас:** регистрация и вход по JWT (роли `DRIVER`, `OPERATOR`, `ADMIN`), управление автопарком (CRUD автомобилей — персонал), бронирование автомобиля водителем и отмена брони с проверкой бизнес-правил и владения, проверка состояния `/api/v1/health` с запросом к PostgreSQL, журнал всех запросов с `request_id`.
+
+**Стек:** Python 3.12, FastAPI, Pydantic 2, psycopg 3 (пул соединений, без ORM), PostgreSQL 16, golang-migrate, PyJWT + bcrypt, pytest, ruff, Docker Compose.
+
+**Архитектура:** слои `api → services → repositories` ([подробнее](#слои-и-правило-зависимостей)); предметная область, роли, use cases, C4 и схема БД в 3НФ — в [ARCHITECTURE.md](ARCHITECTURE.md); контракт API — [openapi.yaml](openapi.yaml).
+
+## Быстрый старт с нуля
+
+Нужны Git, Docker Engine 24+ с плагином Compose v2. Python на хост-машине не нужен.
+
+```bash
+git clone https://github.com/Misterser1/carsharing-service.git && cd carsharing-service
+cp .env.example .env
+# в .env задайте DB_PASSWORD (латинские буквы и цифры) и JWT_SECRET (не короче 32 символов):
+#   python3 -c "import secrets; print(secrets.token_urlsafe(48))"
+docker compose up --build -d         # db → migrate (все миграции) → app; ждёт healthcheck БД
+docker compose ps -a                 # db и app: healthy, migrate: Exited (0)
+curl http://localhost:8080/api/v1/health    # 200 {"status":"UP","db":"UP",...}
+
+# администратор (водители регистрируются сами через API); пароль спросит с клавиатуры
+docker compose exec app python -m app.cli create-user \
+  --email admin@example.com --phone +79990000001 --full-name "Администратор" --role ADMIN
+```
+
+Swagger UI — http://localhost:8080/docs. Миграции создают справочники (классы и модели автомобилей), три парковки (`location_id` 1–3) и тарифы (`tariff_id` 1–4) — этого достаточно, чтобы сразу пройти сценарий из [примеров запросов](#примеры-запросов).
+
+Все тесты одной командой (поднимает БД, готовит базу `carsharing_test`, запускает pytest; нужен Python 3.12 и `pip install -r requirements-dev.txt`):
+
+```bash
+bash scripts/test.sh
+```
+
 ## Статус работ
 
 | № | Лабораторная работа | Статус | Результат |
@@ -20,7 +52,7 @@
 | 7 | Слой бизнес-логики (Service Layer) и CRUD-операции REST API | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab7.md), раздел [ЛР 7](#лр-7), [app/services/](app/services/) |
 | 8 | Валидация входных данных и централизованная обработка ошибок | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab8.md), раздел [ЛР 8](#лр-8), [app/api/errors.py](app/api/errors.py) |
 | 9 | Аутентификация и авторизация (JWT, RBAC) | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab9.md), раздел [ЛР 9](#лр-9), [app/api/auth.py](app/api/auth.py) |
-| 10+ | Следующие работы | ⏳ | — |
+| 10 | Тестирование API, эксплуатационная готовность и финальная сборка | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab10.md), раздел [ЛР 10](#лр-10), [tests/integration/test_e2e_api.py](tests/integration/test_e2e_api.py) |
 
 ## Структура репозитория
 
@@ -34,8 +66,11 @@
 ├── docker-compose.yml        # db (PostgreSQL 16) + migrate (golang-migrate) + app (ЛР5)
 ├── migrations/               # версионируемые SQL-миграции схемы БД (ЛР5)
 │   ├── 000001_init_schema.up.sql / .down.sql     # таблицы, ENUM, ограничения, индексы
-│   └── 000002_reference_data.up.sql / .down.sql  # справочники: классы, опции, модели (ЛР6)
-├── scripts/prepare_test_db.sh  # тестовая БД для интеграционных тестов (ЛР6)
+│   ├── 000002_reference_data.up.sql / .down.sql  # справочники: классы, опции, модели (ЛР6)
+│   └── 000003_initial_data.up.sql / .down.sql    # стартовые парковки и тарифы (ЛР10)
+├── scripts/
+│   ├── prepare_test_db.sh    # тестовая БД для интеграционных тестов (ЛР6)
+│   └── test.sh               # все тесты одной командой (ЛР10)
 ├── app/                      # серверное приложение (ЛР3)
 │   ├── main.py               # сборка FastAPI: настройки, middleware, обработчики ошибок, роутеры
 │   ├── __main__.py           # запуск через `python -m app`
@@ -48,7 +83,7 @@
 │   ├── domain/               # доменные модели и доменные ошибки
 │   ├── schemas/              # Pydantic-схемы запросов и ответов
 │   └── core/                 # конфигурация (env), пул соединений, логирование, bcrypt и JWT
-├── tests/                    # pytest: модульные (сервис, API — без БД) и integration/ (репозитории)
+├── tests/                    # pytest: модульные (сервисы, HTTP — без БД), integration/ (репозитории, сквозной сценарий)
 ├── requirements.txt          # зависимости приложения
 ├── requirements-dev.txt      # + зависимости для тестов и линтера
 ├── pyproject.toml            # настройки pytest и ruff
@@ -60,7 +95,7 @@
     ├── lab4.md               # отчёт ЛР4: Dockerfile, сборка и запуск контейнера, контрольные вопросы
     ├── lab5.md               # отчёт ЛР5: миграции, Docker Compose, проверка, контрольные вопросы
     ├── lab6.md               # отчёт ЛР6: репозитории, ошибки СУБД, интеграционные тесты, вопросы
-    ├── lab7.md               # отчёт ЛР7: бизнес-правила, эндпоинты, приёмочные проверки, вопросы
+    ├── lab7.md … lab10.md    # отчёты ЛР7–ЛР10 с приёмочными проверками и ответами на вопросы
     └── diagrams/
         ├── c4-context.puml   # C4 Level 1 — System Context (PlantUML + C4-PlantUML)
         ├── c4-container.puml # C4 Level 2 — Container
@@ -80,14 +115,14 @@
 Нужны Docker Engine 24+ и плагин Docker Compose v2.
 
 ```bash
-cp .env.example .env                 # задайте свой DB_PASSWORD (латинские буквы и цифры)
+cp .env.example .env                 # задайте свои DB_PASSWORD и JWT_SECRET
 docker compose up --build -d         # db → migrate (применяет миграции) → app
 docker compose ps -a                 # db: healthy, migrate: Exited (0), app: Up
 ```
 
 - API: http://localhost:8080
 - Swagger UI: http://localhost:8080/docs (ReDoc — `/redoc`)
-- Проверка: `curl http://localhost:8080/api/v1/health` → `200`, `"db":"up"`; если остановить БД (`docker compose stop db`) → `503`, `"db":"down"`
+- Проверка: `curl http://localhost:8080/api/v1/health` → `200`, `"status":"UP","db":"UP"`; если остановить БД (`docker compose stop db`) → `503`, `"DOWN"`, контейнер `app` становится `unhealthy`
 
 Миграции применяются автоматически при каждом `docker compose up`. Откат и повторное применение:
 
@@ -114,19 +149,12 @@ python -m app                        # DB_HOST=localhost из .env
 Тесты и линтер:
 
 ```bash
-pytest                               # модульные тесты — без БД; интеграционные пропускаются
+bash scripts/test.sh                 # все тесты: модульные, HTTP, интеграционные, сквозной сценарий
+pytest                               # только тесты без БД (интеграционные пропускаются)
 ruff check .
 ```
 
-Интеграционные тесты репозиториев работают на отдельной базе `carsharing_test` в контейнере `db`:
-
-```bash
-bash scripts/prepare_test_db.sh      # создаёт carsharing_test и применяет к ней миграции
-export TEST_DATABASE_URL=...         # строка, которую напечатал скрипт
-pytest -v                            # все тесты, включая tests/integration/
-```
-
-Сейчас реализованы `GET /api/v1/health` (и `/health` без префикса) с проверкой доступности PostgreSQL и управление автопарком `/api/v1/vehicles` (список с фильтрами и пагинацией, создание, получение, изменение, списание) — сквозной пример, проходящий через все слои до PostgreSQL. Для создания автомобиля нужен `model_id` из справочника `vehicle_models` (миграция `000002`). Аутентификация по JWT — в следующих работах.
+`scripts/test.sh` создаёт отдельную базу `carsharing_test` в контейнере `db` (рабочую базу тесты не трогают), применяет к ней миграции и запускает pytest с `TEST_DATABASE_URL`. Аргументы передаются в pytest: `bash scripts/test.sh -k e2e -v`.
 
 Приложение не стартует без обязательных переменных `DB_*` (пишет, каких не хватает) и без доступной БД (10 попыток подключения с растущей паузой).
 
@@ -175,6 +203,8 @@ repositories/ PostgresVehicleRepository: SQL, перевод ошибок СУБ
 | `DB_HOST_PORT` | `5432` | Только для Docker Compose: порт PostgreSQL на хост-машине |
 | `JWT_SECRET` | **обязательная** | Секрет подписи JWT (HS256), не короче 32 символов; у каждого окружения свой, в git не хранится |
 | `JWT_TTL` | `3600` | Срок жизни access-токена, секунд (60–86400) |
+| `NEW_USER_PASSWORD` | — | Только для `python -m app.cli create-user`: пароль без ввода с клавиатуры |
+| `TEST_DATABASE_URL` | — | Только для тестов: строка подключения к базе `*_test`; задаёт `scripts/test.sh` |
 
 ## ЛР 7
 
@@ -296,6 +326,47 @@ docker compose exec app python -m app.cli create-user \
 ```
 
 Тесты безопасности (401, 403, вход, регистрация, подделка токена) — [tests/test_auth.py](tests/test_auth.py), запускаются вместе с остальными: `pytest`.
+
+## ЛР 10
+
+Тестирование API, наблюдаемость и финальная сборка.
+
+- **Health check** `GET /api/v1/health` (и `/health`) выполняет `SELECT 1` через пул соединений (не дольше 2 с): БД доступна — `200 {"status":"UP","db":"UP"}`, нет — `503 {"status":"DOWN","db":"DOWN"}`. По нему Docker помечает контейнер `app` как `healthy`/`unhealthy` (healthcheck в [docker-compose.yml](docker-compose.yml) у `app` и `db`).
+- **Журнал запросов** — промежуточное ПО `register_access_log` ([app/api/middleware.py](app/api/middleware.py)): одна запись `key=value` на каждый запрос — `request_id`, метод, путь, статус, время обработки, пользователь. Строка запроса, заголовки (в том числе `Authorization`) и тело (пароли) не пишутся. Встроенный журнал uvicorn отключён, чтобы не было дублей.
+
+```
+INFO [request_id=99f0f0b1-…] app.access: method=POST path=/api/v1/rentals status=201 latency_ms=32.4 user_id=cd2e7e98-… role=DRIVER
+```
+
+- **Тесты:** модульные тесты сервисов ([tests/test_rental_service.py](tests/test_rental_service.py), [tests/test_vehicle_service.py](tests/test_vehicle_service.py)); HTTP-тесты ошибок, безопасности и журнала; интеграционные тесты репозиториев; **сквозной сценарий** [tests/integration/test_e2e_api.py](tests/integration/test_e2e_api.py) — регистрация → вход → создание автомобиля → список и карточка → бронирование → конфликты → отмена → списание на настоящей PostgreSQL; [tests/test_openapi.py](tests/test_openapi.py) проверяет, что `openapi.yaml` валиден и совпадает с кодом (операции, коды ответов, поля DTO). Запуск: `bash scripts/test.sh`.
+
+### Примеры запросов
+
+```bash
+API=http://localhost:8080/api/v1
+JSON="Content-Type: application/json"
+token() { curl -s -X POST $API/auth/login -H "$JSON" -d "{\"email\":\"$1\",\"password\":\"$2\"}" \
+          | python3 -c "import sys, json; print(json.load(sys.stdin)['access_token'])"; }
+
+# водитель регистрируется и входит
+curl -s -X POST $API/auth/register -H "$JSON" \
+  -d '{"email":"anna@example.com","phone":"+79161112233","password":"anna-pass-2026","full_name":"Анна"}'
+DRIVER=$(token anna@example.com anna-pass-2026)
+ADMIN=$(token admin@example.com '<пароль администратора>')
+
+# администратор добавляет автомобиль (Kia Rio, парковка 1)
+curl -s -X POST $API/vehicles -H "$JSON" -H "Authorization: Bearer $ADMIN" \
+  -d '{"model_id":1,"location_id":1,"plate_number":"A001AA777","vin":"XW8ZZZ61ZJG000001","year":2024,"color":"белый"}'
+
+# водитель смотрит свободные автомобили и бронирует один (водитель — из токена)
+curl -s "$API/vehicles?status=AVAILABLE" -H "Authorization: Bearer $DRIVER"
+curl -s -X POST $API/rentals -H "$JSON" -H "Authorization: Bearer $DRIVER" \
+  -d '{"vehicle_id":"<id автомобиля>","tariff_id":1,"start_location_id":1}'
+curl -s -X POST $API/rentals/<id аренды>/cancel -H "Authorization: Bearer $DRIVER"
+
+curl -s $API/health                  # состояние сервиса и БД
+docker compose logs --tail=20 app    # журнал запросов
+```
 
 ## Ключевые архитектурные решения
 

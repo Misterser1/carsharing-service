@@ -68,6 +68,17 @@ services:
       DB_MAX_CONNS: ${DB_MAX_CONNS:-10}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is not set in .env}
       JWT_TTL: ${JWT_TTL:-3600}
+    healthcheck:
+      # /api/v1/health выполняет SELECT 1: без БД — 503, urlopen падает, контейнер unhealthy
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     depends_on:
       db:
         condition: service_healthy

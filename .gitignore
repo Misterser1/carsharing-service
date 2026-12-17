@@ -28,3 +28,6 @@ Thumbs.db
 
 # Playwright MCP artefacts (не часть проекта)
 .playwright-mcp/
+
+# Отчёты и шпаргалки в PDF лежат рядом с проектом, но в репозиторий не входят
+/*.pdf

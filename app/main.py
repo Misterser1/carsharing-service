@@ -16,7 +16,7 @@ from fastapi.responses import RedirectResponse
 
 from app.api import health
 from app.api.errors import register_error_handlers
-from app.api.middleware import register_request_id
+from app.api.middleware import register_access_log, register_request_id
 from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.database import Database, DatabaseUnavailableError
@@ -89,11 +89,14 @@ def create_app(
             allow_methods=["*"],
             allow_headers=["*"],
         )
+    # добавленное позже ПО — внешнее: request_id выполняется первым, журнал запросов — внутри
+    register_access_log(app)
     register_request_id(app)
     register_error_handlers(app)
 
     app.include_router(health.router)
     app.include_router(api_router)
+    _hide_default_422(app)
 
     @app.get("/", include_in_schema=False)
     def root() -> RedirectResponse:
@@ -101,3 +104,20 @@ def create_app(
         return RedirectResponse("/docs" if settings.docs_enabled else "/api/v1/health")
 
     return app
+
+
+def _hide_default_422(app: FastAPI) -> None:
+    """FastAPI сам добавляет в /docs ответ 422; у нас ошибки валидации — 400 (ЛР8)."""
+    build = app.openapi
+
+    def openapi() -> dict:
+        if app.openapi_schema is None:
+            schema = build()
+            for operations in schema["paths"].values():
+                for operation in operations.values():
+                    operation.get("responses", {}).pop("422", None)
+            for name in ("HTTPValidationError", "ValidationError"):
+                schema.get("components", {}).get("schemas", {}).pop(name, None)
+        return app.openapi_schema
+
+    app.openapi = openapi

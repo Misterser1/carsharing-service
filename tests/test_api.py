@@ -14,12 +14,12 @@ def test_health(client, path):
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/json"
     body = response.json()
-    assert body["status"] == "pass"
+    assert body["status"] == "UP"
     assert body["app_name"] == "Carsharing Rental API"
     assert body["version"] == "1.0.0"
     assert body["environment"] == "test"
     assert body["uptime_seconds"] >= 0
-    assert body["db"] == "up"
+    assert body["db"] == "UP"
     UUID(response.headers["X-Request-ID"])
 
 
@@ -30,8 +30,8 @@ def test_health_is_503_when_db_is_down(client, database, path):
     response = client.get(path)
 
     assert response.status_code == 503
-    assert response.json()["status"] == "fail"
-    assert response.json()["db"] == "down"
+    assert response.json()["status"] == "DOWN"
+    assert response.json()["db"] == "DOWN"
 
 
 def test_vehicle_crud(client, vehicle_payload):
