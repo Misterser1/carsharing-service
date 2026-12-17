@@ -5,12 +5,19 @@
 """
 
 from datetime import UTC, datetime, timedelta
+from uuid import uuid4
 
 import pytest
 
-from app.domain.errors import AlreadyExistsError, ConflictError, InvalidInputError, NotFoundError
+from app.domain.errors import (
+    AlreadyExistsError,
+    ConflictError,
+    ForbiddenError,
+    InvalidInputError,
+    NotFoundError,
+)
 from app.domain.rental import RentalStatus
-from app.domain.user import User, UserStatus
+from app.domain.user import Actor, User, UserRole, UserStatus
 from app.domain.vehicle import Vehicle, VehicleStatus
 from app.services.rental_service import RentalService
 from tests.fakes import FakeUnitOfWork
@@ -68,6 +75,10 @@ def add_vehicle(uow, n=1, location_id=10, status=VehicleStatus.AVAILABLE) -> Veh
             status=status,
         )
     )
+
+
+def as_actor(user: User) -> Actor:
+    return Actor(user_id=user.id, role=user.role)
 
 
 def reserve(service, driver, vehicle, **overrides):
@@ -158,12 +169,12 @@ def test_cancel_frees_vehicle_and_repeat_is_conflict(service, uow):
     driver, vehicle = add_driver(uow), add_vehicle(uow)
     rental = reserve(service, driver, vehicle)
 
-    cancelled = service.cancel(rental.id)
+    cancelled = service.cancel(rental.id, as_actor(driver))
 
     assert cancelled.status == RentalStatus.CANCELLED
     assert uow.vehicles.get_by_id(vehicle.id).status == VehicleStatus.AVAILABLE
     with pytest.raises(ConflictError) as exc:
-        service.cancel(rental.id)
+        service.cancel(rental.id, as_actor(driver))
     assert exc.value.code == "RENTAL_NOT_CANCELLABLE"
 
 
@@ -175,6 +186,32 @@ def test_cancel_after_expiry_is_conflict(service, uow, clock):
     clock.now = NOW + timedelta(minutes=21)
 
     with pytest.raises(ConflictError) as exc:
-        service.cancel(rental.id)
+        service.cancel(rental.id, as_actor(driver))
     assert exc.value.code == "RESERVATION_EXPIRED"
     assert uow.rentals.get_by_id(rental.id).status == RentalStatus.RESERVED  # ничего не изменилось
+
+
+# --- ЛР9: владение ресурсом (R9) -------------------------------------------------------------
+
+
+def test_other_driver_cannot_see_or_cancel_rental(service, uow):
+    """Чужая аренда: ForbiddenError (403), бронь не меняется."""
+    owner, stranger = add_driver(uow, 1), add_driver(uow, 2)
+    rental = reserve(service, owner, add_vehicle(uow))
+
+    with pytest.raises(ForbiddenError):
+        service.get(rental.id, as_actor(stranger))
+    with pytest.raises(ForbiddenError) as exc:
+        service.cancel(rental.id, as_actor(stranger))
+
+    assert exc.value.code == "RENTAL_FORBIDDEN"
+    assert uow.rentals.get_by_id(rental.id).status == RentalStatus.RESERVED
+
+
+@pytest.mark.parametrize("role", [UserRole.OPERATOR, UserRole.ADMIN])
+def test_staff_can_cancel_any_rental(service, uow, role):
+    rental = reserve(service, add_driver(uow), add_vehicle(uow))
+    staff = Actor(user_id=uuid4(), role=role)
+
+    assert service.get(rental.id, staff).id == rental.id
+    assert service.cancel(rental.id, staff).status == RentalStatus.CANCELLED

@@ -125,15 +125,16 @@ class BrokenRepository(InMemoryVehicleRepository):
         raise RuntimeError('relation "vehicles" does not exist (password=secret)')
 
 
-def test_internal_error_is_hidden_but_logged(settings, database, caplog):
+def test_internal_error_is_hidden_but_logged(settings, database, make_user, caplog):
     """П9: 500 — клиенту только общее сообщение; текст и стек — в журнале с тем же requestId."""
+    _, auth = make_user()
     app = create_app(
         settings,
         database=database,
         vehicle_repository=BrokenRepository(),
         uow_factory=FakeUnitOfWork,
     )
-    client = TestClient(app, raise_server_exceptions=False)
+    client = TestClient(app, raise_server_exceptions=False, headers=auth)
     caplog.set_level(logging.ERROR)
 
     response = client.get(f"/api/v1/vehicles/{uuid4()}")

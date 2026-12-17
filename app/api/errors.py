@@ -6,9 +6,10 @@
                "details": [{"field": "year", "issue": "..."}],
                "requestId": "<как в заголовке X-Request-ID>", "timestamp": "2026-12-03T10:00:00Z"}}
 
-Коды: VALIDATION_ERROR и MALFORMED_JSON (400), INVALID_INPUT (400), NOT_FOUND (404),
-CONFLICT (409), INTERNAL_ERROR (500); прочие ошибки фреймворка — по названию статуса
-(METHOD_NOT_ALLOWED, UNSUPPORTED_MEDIA_TYPE). Обработчики HTTP ответы об ошибках не формируют.
+Коды: VALIDATION_ERROR и MALFORMED_JSON (400), INVALID_INPUT (400), UNAUTHORIZED (401),
+FORBIDDEN (403), NOT_FOUND (404), CONFLICT (409), INTERNAL_ERROR (500); прочие ошибки
+фреймворка — по названию статуса (METHOD_NOT_ALLOWED, UNSUPPORTED_MEDIA_TYPE).
+Обработчики HTTP ответы об ошибках не формируют.
 """
 
 import logging
@@ -28,8 +29,10 @@ from app.domain.errors import (
     AlreadyExistsError,
     ConflictError,
     DomainError,
+    ForbiddenError,
     InvalidInputError,
     NotFoundError,
+    UnauthorizedError,
 )
 
 logger = logging.getLogger(__name__)
@@ -40,6 +43,8 @@ DOMAIN_ERRORS: dict[type[DomainError], tuple[int, str]] = {
     AlreadyExistsError: (status.HTTP_409_CONFLICT, "CONFLICT"),
     ConflictError: (status.HTTP_409_CONFLICT, "CONFLICT"),
     InvalidInputError: (status.HTTP_400_BAD_REQUEST, "INVALID_INPUT"),
+    UnauthorizedError: (status.HTTP_401_UNAUTHORIZED, "UNAUTHORIZED"),
+    ForbiddenError: (status.HTTP_403_FORBIDDEN, "FORBIDDEN"),
 }
 
 # Ошибки разбора тела: синтаксис JSON, неверный тип значения, неизвестное поле → MALFORMED_JSON.
@@ -75,6 +80,7 @@ def error_response(
     code: str,
     message: str,
     details: list[dict] | None = None,
+    headers: dict[str, str] | None = None,
 ) -> JSONResponse:
     request_id = getattr(request.state, "request_id", None) or str(uuid.uuid4())
     body = {
@@ -88,7 +94,7 @@ def error_response(
     return JSONResponse(
         status_code=status_code,
         content=jsonable_encoder({"error": body}),
-        headers={REQUEST_ID_HEADER: request_id},
+        headers={REQUEST_ID_HEADER: request_id, **(headers or {})},
     )
 
 
@@ -98,7 +104,9 @@ async def domain_error_handler(request: Request, exc: DomainError) -> JSONRespon
     logger.info(
         "%s %s → %s %s: %s", request.method, request.url.path, status_code, exc.code, exc.message
     )
-    return error_response(request, status_code, code, exc.message)
+    # 401: по RFC 6750 сервер сообщает, какой способ аутентификации ожидается
+    headers = {"WWW-Authenticate": "Bearer"} if status_code == 401 else None
+    return error_response(request, status_code, code, exc.message, headers=headers)
 
 
 async def validation_error_handler(request: Request, exc: RequestValidationError) -> JSONResponse:

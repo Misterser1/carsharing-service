@@ -3,7 +3,6 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from app.domain.user import User
 from app.main import create_app
 from tests.fakes import InMemoryVehicleRepository
 
@@ -160,34 +159,34 @@ def test_put_replaces_vehicle(client, vehicle_payload):
     assert partial.status_code == 400
 
 
-def test_rental_flow(client, uow, vehicle_payload):
-    driver = uow.users.create(
-        User(email="d@example.com", phone="+71", password_hash="secret", full_name="Водитель")
-    )
+def test_rental_flow(client, make_user, vehicle_payload):
+    driver, auth = make_user()  # водитель — из токена, а не из тела запроса
     vehicle = client.post("/api/v1/vehicles", json=vehicle_payload).json()
     body = {
-        "driver_id": str(driver.id),
         "vehicle_id": vehicle["id"],
         "tariff_id": 1,
         "start_location_id": vehicle["location_id"],
     }
 
-    wrong_place = client.post("/api/v1/rentals", json={**body, "start_location_id": 99})
-    created = client.post("/api/v1/rentals", json=body)
+    wrong_place = client.post(
+        "/api/v1/rentals", json={**body, "start_location_id": 99}, headers=auth
+    )
+    created = client.post("/api/v1/rentals", json=body, headers=auth)
     rental_id = created.json()["id"]
-    busy = client.post("/api/v1/rentals", json=body)
+    busy = client.post("/api/v1/rentals", json=body, headers=auth)
 
     assert wrong_place.status_code == 400
     assert wrong_place.json()["error"]["code"] == "INVALID_INPUT"
     assert wrong_place.json()["error"]["message"] == "Автомобиль находится на другой парковке"
     assert created.status_code == 201
     assert created.headers["location"] == f"/api/v1/rentals/{rental_id}"
+    assert created.json()["driver_id"] == str(driver.id)
     assert "password" not in created.text
     assert busy.status_code == 409
-    assert client.get(f"/api/v1/rentals/{rental_id}").json()["status"] == "RESERVED"
-    assert client.post(f"/api/v1/rentals/{rental_id}/cancel").status_code == 200
-    assert client.post(f"/api/v1/rentals/{rental_id}/cancel").status_code == 409
-    assert client.get(f"/api/v1/rentals/{uuid4()}").status_code == 404
+    assert client.get(f"/api/v1/rentals/{rental_id}", headers=auth).json()["status"] == "RESERVED"
+    assert client.post(f"/api/v1/rentals/{rental_id}/cancel", headers=auth).status_code == 200
+    assert client.post(f"/api/v1/rentals/{rental_id}/cancel", headers=auth).status_code == 409
+    assert client.get(f"/api/v1/rentals/{uuid4()}", headers=auth).status_code == 404
 
 
 def test_list_with_limit_and_offset(client, vehicle_payload):

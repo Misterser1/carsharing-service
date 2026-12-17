@@ -19,7 +19,8 @@
 | 6 | Слой доступа к данным (паттерн Repository) | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab6.md), [app/repositories/](app/repositories/), [tests/integration/](tests/integration/) |
 | 7 | Слой бизнес-логики (Service Layer) и CRUD-операции REST API | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab7.md), раздел [ЛР 7](#лр-7), [app/services/](app/services/) |
 | 8 | Валидация входных данных и централизованная обработка ошибок | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab8.md), раздел [ЛР 8](#лр-8), [app/api/errors.py](app/api/errors.py) |
-| 9+ | Аутентификация и т. д. | ⏳ | — |
+| 9 | Аутентификация и авторизация (JWT, RBAC) | ✅ выполнена | [Отчёт и ответы на вопросы](docs/lab9.md), раздел [ЛР 9](#лр-9), [app/api/auth.py](app/api/auth.py) |
+| 10+ | Следующие работы | ⏳ | — |
 
 ## Структура репозитория
 
@@ -38,14 +39,15 @@
 ├── app/                      # серверное приложение (ЛР3)
 │   ├── main.py               # сборка FastAPI: настройки, middleware, обработчики ошибок, роутеры
 │   ├── __main__.py           # запуск через `python -m app`
-│   ├── api/                  # HTTP-слой: роутеры, зависимости (DI), формат ошибок, request_id
+│   ├── cli.py                # служебные команды: создание OPERATOR / ADMIN (ЛР9)
+│   ├── api/                  # HTTP-слой: роутеры, DI, формат ошибок, request_id, JWT и роли
 │   │   └── v1/               # эндпоинты /api/v1/...
 │   ├── services/             # бизнес-логика: автопарк, бронирование в одной транзакции
 │   ├── repositories/         # интерфейсы репозиториев (ЛР6)
 │   │   └── postgres/         # реализации на PostgreSQL, перевод ошибок СУБД, Unit of Work
 │   ├── domain/               # доменные модели и доменные ошибки
 │   ├── schemas/              # Pydantic-схемы запросов и ответов
-│   └── core/                 # конфигурация (env), пул соединений с PostgreSQL, логирование
+│   └── core/                 # конфигурация (env), пул соединений, логирование, bcrypt и JWT
 ├── tests/                    # pytest: модульные (сервис, API — без БД) и integration/ (репозитории)
 ├── requirements.txt          # зависимости приложения
 ├── requirements-dev.txt      # + зависимости для тестов и линтера
@@ -171,6 +173,8 @@ repositories/ PostgresVehicleRepository: SQL, перевод ошибок СУБ
 | `DB_MAX_CONNS` | `10` | Максимальный размер пула соединений |
 | `DB_CONNECT_ATTEMPTS` | `10` | Число попыток подключения к БД при старте |
 | `DB_HOST_PORT` | `5432` | Только для Docker Compose: порт PostgreSQL на хост-машине |
+| `JWT_SECRET` | **обязательная** | Секрет подписи JWT (HS256), не короче 32 символов; у каждого окружения свой, в git не хранится |
+| `JWT_TTL` | `3600` | Срок жизни access-токена, секунд (60–86400) |
 
 ## ЛР 7
 
@@ -201,7 +205,7 @@ pytest
 | GET | `/api/v1/rentals/{id}` | 200 | 404 |
 | POST | `/api/v1/rentals/{id}/cancel` | 200 | 404, 409 |
 
-Бизнес-правила бронирования — в начале [app/services/rental_service.py](app/services/rental_service.py); ошибки предметной области переводятся в коды ответа в одном месте — [app/api/errors.py](app/api/errors.py). Водитель передаётся в теле запроса (`driver_id`), пока нет аутентификации.
+Бизнес-правила бронирования — в начале [app/services/rental_service.py](app/services/rental_service.py); ошибки предметной области переводятся в коды ответа в одном месте — [app/api/errors.py](app/api/errors.py). С ЛР 9 водитель аренды берётся из JWT, а не из тела запроса.
 
 ## ЛР 8
 
@@ -240,6 +244,58 @@ pytest
 ```bash
 pytest
 ```
+
+## ЛР 9
+
+Аутентификация (JWT) и авторизация (роли и владение ресурсом).
+
+- **Пароли** хранятся только как bcrypt-хеш (cost 12, у каждого хеша своя соль) — [app/core/security.py](app/core/security.py). Ни пароль, ни хеш не попадают в ответы API и в журнал.
+- **Вход** `POST /api/v1/auth/login` выдаёт access-токен JWT (HS256, секрет `JWT_SECRET`, срок `JWT_TTL`). Claims: `sub` — id пользователя, `role`, `iat`, `exp`. При неверном email или пароле — одно и то же сообщение «Неверный email или пароль».
+- **Проверка токена** — зависимость `get_current_user` ([app/api/auth.py](app/api/auth.py)), подключённая к роутерам `/vehicles` и `/rentals` целиком: проверяет `Authorization: Bearer …`, подпись и срок, кладёт `userId` и `role` в контекст запроса. Роль проверяет `require_roles(...)`, владение арендой — сервис ([app/services/rental_service.py](app/services/rental_service.py), правило R9).
+
+| Роль | Кто | Как появляется |
+|---|---|---|
+| `DRIVER` | Водитель | Сам: `POST /api/v1/auth/register` (роль при регистрации задать нельзя) |
+| `OPERATOR` | Оператор автопарка | Командой `python -m app.cli create-user --role OPERATOR` |
+| `ADMIN` | Администратор | Командой `python -m app.cli create-user --role ADMIN` |
+
+Матрица доступа:
+
+| Метод и путь | Аутентификация | Роли | Владение |
+|---|---|---|---|
+| `GET /health`, `GET /api/v1/health` | — | все | — |
+| `POST /api/v1/auth/register`, `POST /api/v1/auth/login` | — | все | — |
+| `GET /api/v1/me` | JWT | любая | только свой профиль |
+| `GET /api/v1/vehicles`, `GET /api/v1/vehicles/{id}` | JWT | любая | — |
+| `POST`, `PUT`, `PATCH`, `DELETE /api/v1/vehicles…` | JWT | `OPERATOR`, `ADMIN` | — |
+| `POST /api/v1/rentals` | JWT | `DRIVER` | водитель = пользователь из токена |
+| `GET /api/v1/rentals/{id}`, `POST /api/v1/rentals/{id}/cancel` | JWT | любая | `DRIVER` — только своя аренда; `OPERATOR`, `ADMIN` — любая |
+
+| Код | Статус | Когда |
+|---|---|---|
+| `UNAUTHORIZED` | 401 | Нет заголовка `Authorization`, токен неверен или истёк, неверный email или пароль. В ответе заголовок `WWW-Authenticate: Bearer` |
+| `FORBIDDEN` | 403 | Пользователь известен, но роль не позволяет действие или аренда чужая |
+| `CONFLICT` | 409 | Email или телефон уже зарегистрирован |
+
+Пример: регистрация, вход и запрос с токеном.
+
+```bash
+API=http://localhost:8080/api/v1
+curl -s -X POST $API/auth/register -H "Content-Type: application/json" \
+  -d '{"email":"anna@example.com","phone":"+79161112233","password":"anna-pass-2026","full_name":"Анна"}'
+TOKEN=$(curl -s -X POST $API/auth/login -H "Content-Type: application/json" \
+  -d '{"email":"anna@example.com","password":"anna-pass-2026"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
+curl -s $API/vehicles -H "Authorization: Bearer $TOKEN"
+```
+
+Создать оператора или администратора (пароль спрашивается с клавиатуры):
+
+```bash
+docker compose exec app python -m app.cli create-user \
+  --email admin@example.com --phone +79990000001 --full-name "Администратор" --role ADMIN
+```
+
+Тесты безопасности (401, 403, вход, регистрация, подделка токена) — [tests/test_auth.py](tests/test_auth.py), запускаются вместе с остальными: `pytest`.
 
 ## Ключевые архитектурные решения
 

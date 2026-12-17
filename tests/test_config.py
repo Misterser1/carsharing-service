@@ -3,7 +3,16 @@ import pytest
 from app.core.config import ConfigError, Settings, load_settings
 from tests.conftest import DB_ENV
 
-DB_VARS = ["DB_HOST", "DB_PORT", "DB_USER", "DB_PASSWORD", "DB_NAME", "DB_MAX_CONNS"]
+DB_VARS = [
+    "DB_HOST",
+    "DB_PORT",
+    "DB_USER",
+    "DB_PASSWORD",
+    "DB_NAME",
+    "DB_MAX_CONNS",
+    "JWT_SECRET",
+    "JWT_TTL",
+]
 
 
 @pytest.fixture(autouse=True)
@@ -31,6 +40,7 @@ def test_reads_environment(monkeypatch):
     monkeypatch.setenv("DB_PASSWORD", "secret123")
     monkeypatch.setenv("DB_NAME", "carsharing")
     monkeypatch.setenv("DB_MAX_CONNS", "5")
+    monkeypatch.setenv("JWT_SECRET", "x" * 32)
 
     settings = Settings(_env_file=None)
 
@@ -45,7 +55,8 @@ def test_reads_env_file(tmp_path):
     env_file = tmp_path / ".env"
     env_file.write_text(
         'APP_NAME="From File API"\nLOG_LEVEL=DEBUG\n'
-        "DB_HOST=db\nDB_USER=u\nDB_PASSWORD=p\nDB_NAME=n\n",
+        "DB_HOST=db\nDB_USER=u\nDB_PASSWORD=p\nDB_NAME=n\n"
+        "JWT_SECRET=0123456789abcdef0123456789abcdef\n",
         encoding="utf-8",
     )
 
@@ -76,7 +87,7 @@ def test_missing_db_variables_stop_startup():
 
     message = str(exc.value)
     assert "не заданы обязательные переменные окружения" in message
-    for name in ["DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME"]:
+    for name in ["DB_HOST", "DB_USER", "DB_PASSWORD", "DB_NAME", "JWT_SECRET"]:
         assert name in message
 
 
@@ -84,7 +95,9 @@ def test_empty_variable_counts_as_not_set(monkeypatch):
     monkeypatch.setenv("DB_HOST", "")
 
     with pytest.raises(ConfigError, match="DB_HOST"):
-        load_settings(_env_file=None, db_user="u", db_password="p", db_name="n")
+        load_settings(
+            _env_file=None, db_user="u", db_password="p", db_name="n", jwt_secret="x" * 32
+        )
 
 
 @pytest.mark.parametrize("value", ["0", "-1", "abc"])
@@ -100,3 +113,16 @@ def test_password_is_hidden():
 
     assert "test_password" not in repr(settings)
     assert settings.db_password.get_secret_value() == "test_password"
+
+
+def test_short_jwt_secret_is_rejected():
+    # секрет короче 32 символов легко подобрать перебором — приложение не запускается
+    with pytest.raises(ConfigError, match="некорректные значения: JWT_SECRET"):
+        load_settings(_env_file=None, **{**DB_ENV, "jwt_secret": "short"})
+
+
+def test_jwt_secret_is_hidden():
+    settings = Settings(_env_file=None, **DB_ENV)
+
+    assert DB_ENV["jwt_secret"] not in repr(settings)
+    assert settings.jwt_ttl == 3600

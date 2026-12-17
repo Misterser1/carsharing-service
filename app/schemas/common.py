@@ -15,6 +15,8 @@ class ErrorBody(BaseModel):
         "VALIDATION_ERROR",
         "MALFORMED_JSON",
         "INVALID_INPUT",
+        "UNAUTHORIZED",
+        "FORBIDDEN",
         "NOT_FOUND",
         "CONFLICT",
         "INTERNAL_ERROR",

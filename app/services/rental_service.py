@@ -9,6 +9,8 @@
   R6  у водителя нет другой незавершённой аренды           AlreadyExistsError 409 (индекс в БД)
   R7  отменить можно только бронь в статусе RESERVED       ConflictError      409
   R8  истёкшую бронь отменить нельзя (по текущему времени) ConflictError      409
+  R9  смотреть и отменять аренду может только её водитель  ForbiddenError     403
+      или персонал (OPERATOR, ADMIN) — проверка владения ресурсом
 
 Каждая операция — одна транзакция (UnitOfWork): строки блокируются SELECT ... FOR UPDATE,
 при ошибке все изменения откатываются. Сервис не знает ни про HTTP, ни про SQL.
@@ -18,9 +20,9 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from app.domain.errors import ConflictError, InvalidInputError
+from app.domain.errors import ConflictError, ForbiddenError, InvalidInputError
 from app.domain.rental import Rental, RentalStatus
-from app.domain.user import UserStatus
+from app.domain.user import Actor, UserStatus
 from app.domain.vehicle import VehicleStatus, utcnow
 from app.repositories.interfaces import UnitOfWork
 
@@ -81,13 +83,16 @@ class RentalService:
             uow.vehicles.update(vehicle)
             return rental
 
-    def get(self, rental_id: UUID) -> Rental:
+    def get(self, rental_id: UUID, actor: Actor) -> Rental:
         with self._uow_factory() as uow:
-            return uow.rentals.get_by_id(rental_id)
+            rental = uow.rentals.get_by_id(rental_id)
+            _check_access(rental, actor)  # R9
+            return rental
 
-    def cancel(self, rental_id: UUID) -> Rental:
+    def cancel(self, rental_id: UUID, actor: Actor) -> Rental:
         with self._uow_factory() as uow:
             rental = uow.rentals.get_for_update(rental_id)
+            _check_access(rental, actor)  # R9 — до любых изменений
             if rental.status != RentalStatus.RESERVED:  # R7
                 raise ConflictError(
                     "RENTAL_NOT_CANCELLABLE",
@@ -109,3 +114,13 @@ class RentalService:
                 vehicle.status = VehicleStatus.AVAILABLE
                 uow.vehicles.update(vehicle)
             return rental
+
+
+def _check_access(rental: Rental, actor: Actor) -> None:
+    # Роль проверяет API-слой, а владение — только сервис: нужна сама запись из БД
+    if not actor.is_staff and rental.driver_id != actor.user_id:
+        raise ForbiddenError(
+            "RENTAL_FORBIDDEN",
+            "Нет доступа к чужой аренде",
+            {"rental_id": str(rental.id)},
+        )

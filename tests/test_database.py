@@ -59,6 +59,7 @@ def test_real_database():
         db_password=url["password"],
         db_name=url["dbname"],
         db_max_conns=3,
+        jwt_secret="x" * 32,
     )
     database = Database.connect(settings, attempts=1)
     try:

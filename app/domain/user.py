@@ -17,6 +17,22 @@ class UserStatus(StrEnum):
     BLOCKED = "BLOCKED"
 
 
+STAFF_ROLES = {UserRole.OPERATOR, UserRole.ADMIN}
+
+
+@dataclass(frozen=True)
+class Actor:
+    """Кто выполняет действие: данные из проверенного JWT (userId и role)."""
+
+    user_id: UUID
+    role: UserRole
+
+    @property
+    def is_staff(self) -> bool:
+        """Оператор автопарка или администратор: видят и меняют чужие записи."""
+        return self.role in STAFF_ROLES
+
+
 @dataclass
 class User:
     email: str

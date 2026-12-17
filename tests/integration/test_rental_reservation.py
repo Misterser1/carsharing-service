@@ -7,6 +7,7 @@ import pytest
 
 from app.domain.errors import AlreadyExistsError, ConflictError, DomainError
 from app.domain.rental import RentalStatus
+from app.domain.user import Actor
 from app.domain.vehicle import VehicleStatus
 from app.repositories.postgres import PostgresUnitOfWork
 from app.services.rental_service import RentalService
@@ -138,9 +139,10 @@ def test_cancel_reservation(service, users, vehicles, rentals, model_id, tariff_
     vehicle = vehicles.create(make_vehicle(model_id))
     rental = service.reserve(driver_id=driver.id, vehicle_id=vehicle.id, tariff_id=tariff_id)
 
-    service.cancel(rental.id)
+    owner = Actor(user_id=driver.id, role=driver.role)
+    service.cancel(rental.id, owner)
 
     assert rentals.get_by_id(rental.id).status == RentalStatus.CANCELLED
     assert vehicles.get_by_id(vehicle.id).status == VehicleStatus.AVAILABLE
     with pytest.raises(ConflictError, match="RESERVED"):
-        service.cancel(rental.id)
+        service.cancel(rental.id, owner)

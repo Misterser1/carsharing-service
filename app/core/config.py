@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     db_max_conns: int = Field(default=10, ge=1)
     db_connect_attempts: int = Field(default=10, ge=1)  # попыток подключения при старте
 
+    # JWT: секрет подписи (HS256) — только из окружения, не короче 32 символов; срок жизни, с
+    jwt_secret: SecretStr = Field(min_length=32)
+    jwt_ttl: int = Field(default=3600, ge=60, le=86400)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def split_origins(cls, value: object) -> object:
@@ -72,7 +76,10 @@ def _describe(exc: ValidationError) -> str:
     invalid: list[str] = []
     for error in exc.errors():
         name = str(error["loc"][0]).upper()
-        if error["type"] in NOT_SET_ERRORS:
+        # пустая строка — тоже «не задана»; слишком короткий JWT_SECRET — некорректное значение
+        if error["type"] == "missing" or (
+            error["type"] in NOT_SET_ERRORS and not error.get("input")
+        ):
             not_set.append(name)
         else:
             invalid.append(f"{name}: {error['msg']}")

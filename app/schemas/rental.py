@@ -12,8 +12,7 @@ from app.domain.rental import RentalStatus
 class RentalCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    # до появления аутентификации (JWT) водитель передаётся в теле запроса
-    driver_id: UUID
+    # водителя в теле нет: им становится пользователь из JWT (ЛР9)
     vehicle_id: UUID
     tariff_id: int = Field(ge=1)
     start_location_id: int = Field(ge=1)

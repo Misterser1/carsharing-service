@@ -1,13 +1,16 @@
 """HTTP-слой автопарка: разбирает запрос, вызывает сервис, собирает ответ.
 
 Бизнес-правил и работы с хранилищем здесь нет — только вызов VehicleService.
+Все операции требуют JWT; создавать, изменять и списывать автомобили может только
+персонал (OPERATOR, ADMIN), просматривать — любой аутентифицированный пользователь.
 """
 
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Response, status
 
+from app.api.auth import StaffOnly, get_current_user
 from app.api.deps import VehicleServiceDep
 from app.domain.vehicle import VehicleStatus
 from app.schemas.common import ErrorResponse
@@ -19,14 +22,21 @@ from app.schemas.vehicle import (
     VehicleUpdateRequest,
 )
 
-router = APIRouter(prefix="/vehicles", tags=["Vehicles"])
-
 ERRORS = {
     400: {"model": ErrorResponse, "description": "Ошибка валидации запроса"},
+    401: {"model": ErrorResponse, "description": "Нет токена, токен неверен или истёк"},
+    403: {"model": ErrorResponse, "description": "Недостаточно прав (нужна роль OPERATOR/ADMIN)"},
     404: {"model": ErrorResponse, "description": "Автомобиль не найден"},
     409: {"model": ErrorResponse, "description": "Конфликт состояния"},
     500: {"model": ErrorResponse, "description": "Внутренняя ошибка сервера"},
 }
+
+router = APIRouter(
+    prefix="/vehicles",
+    tags=["Vehicles"],
+    dependencies=[Depends(get_current_user)],  # весь роутер — только с токеном
+    responses={401: ERRORS[401]},
+)
 
 
 @router.get(
@@ -63,7 +73,8 @@ def list_vehicles(
     response_model=VehicleResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Добавить автомобиль в автопарк",
-    responses={400: ERRORS[400], 409: ERRORS[409], 500: ERRORS[500]},
+    responses={400: ERRORS[400], 403: ERRORS[403], 409: ERRORS[409], 500: ERRORS[500]},
+    dependencies=[StaffOnly],
 )
 def create_vehicle(
     body: VehicleCreateRequest, response: Response, service: VehicleServiceDep
@@ -88,6 +99,7 @@ def get_vehicle(vehicle_id: UUID, service: VehicleServiceDep) -> VehicleResponse
     response_model=VehicleResponse,
     summary="Полностью изменить автомобиль",
     responses=ERRORS,
+    dependencies=[StaffOnly],
 )
 def replace_vehicle(
     vehicle_id: UUID, body: VehicleReplaceRequest, service: VehicleServiceDep
@@ -102,6 +114,7 @@ def replace_vehicle(
     response_model=VehicleResponse,
     summary="Изменить автомобиль или его статус",
     responses=ERRORS,
+    dependencies=[StaffOnly],
 )
 def update_vehicle(
     vehicle_id: UUID, body: VehicleUpdateRequest, service: VehicleServiceDep
@@ -114,7 +127,14 @@ def update_vehicle(
     "/{vehicle_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Списать автомобиль",
-    responses={400: ERRORS[400], 404: ERRORS[404], 409: ERRORS[409], 500: ERRORS[500]},
+    responses={
+        400: ERRORS[400],
+        403: ERRORS[403],
+        404: ERRORS[404],
+        409: ERRORS[409],
+        500: ERRORS[500],
+    },
+    dependencies=[StaffOnly],
 )
 def decommission_vehicle(vehicle_id: UUID, service: VehicleServiceDep) -> Response:
     service.decommission_vehicle(vehicle_id)

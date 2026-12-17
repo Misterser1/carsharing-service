@@ -20,6 +20,7 @@ from app.repositories.interfaces import (
     normalize_page,
 )
 from app.repositories.postgres.rentals import MESSAGES as RENTAL_MESSAGES
+from app.repositories.postgres.users import MESSAGES as USER_MESSAGES
 from app.repositories.postgres.vehicles import MESSAGES
 
 
@@ -119,6 +120,12 @@ class InMemoryUserRepository(UserRepository):
         self._items: dict[UUID, User] = {}
 
     def create(self, user: User) -> User:
+        # как uq_users_email и uq_users_phone в PostgreSQL
+        for other in self._items.values():
+            if other.email == user.email:
+                raise AlreadyExistsError("USER_ALREADY_EXISTS", USER_MESSAGES["uq_users_email"])
+            if other.phone == user.phone:
+                raise AlreadyExistsError("USER_ALREADY_EXISTS", USER_MESSAGES["uq_users_phone"])
         user.id = uuid4()
         user.created_at = user.updated_at = utcnow()
         self._items[user.id] = copy.deepcopy(user)

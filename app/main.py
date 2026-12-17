@@ -21,8 +21,12 @@ from app.api.v1.router import api_router
 from app.core.config import Settings, get_settings
 from app.core.database import Database, DatabaseUnavailableError
 from app.core.logging import setup_logging
-from app.repositories.interfaces import UnitOfWork, VehicleRepository
-from app.repositories.postgres import PostgresUnitOfWork, PostgresVehicleRepository
+from app.repositories.interfaces import UnitOfWork, UserRepository, VehicleRepository
+from app.repositories.postgres import (
+    PostgresUnitOfWork,
+    PostgresUserRepository,
+    PostgresVehicleRepository,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -32,8 +36,9 @@ def create_app(
     database: Database | None = None,
     vehicle_repository: VehicleRepository | None = None,
     uow_factory: Callable[[], UnitOfWork] | None = None,
+    user_repository: UserRepository | None = None,
 ) -> FastAPI:
-    """database, vehicle_repository и uow_factory передают тесты; по умолчанию подключение
+    """database, репозитории и uow_factory передают тесты; по умолчанию подключение
     к БД и репозитории создаются при старте приложения."""
     settings = settings or get_settings()
     setup_logging(settings.log_level)
@@ -50,6 +55,8 @@ def create_app(
         if app.state.vehicle_repository is None:
             # репозиторий получает пул соединений и передаётся в сервисы через Depends
             app.state.vehicle_repository = PostgresVehicleRepository(app.state.database.pool)
+        if app.state.user_repository is None:
+            app.state.user_repository = PostgresUserRepository(app.state.database.pool)
         if app.state.uow_factory is None:
             pool = app.state.database.pool
             app.state.uow_factory = lambda: PostgresUnitOfWork(pool)
@@ -73,6 +80,7 @@ def create_app(
     app.state.database = database
     app.state.vehicle_repository = vehicle_repository
     app.state.uow_factory = uow_factory
+    app.state.user_repository = user_repository
 
     if settings.cors_origins:
         app.add_middleware(

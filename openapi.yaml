@@ -79,11 +79,18 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
         '201':
-          description: Пользователь создан
+          description: >-
+            Водитель создан (роль DRIVER; OPERATOR и ADMIN создаются командой
+            `python -m app.cli create-user`). Пароль и его хеш в ответ не попадают
+          headers:
+            Location:
+              description: Адрес профиля текущего пользователя
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthResponse'
+                $ref: '#/components/schemas/User'
         '400':
           $ref: '#/components/responses/BadRequest'
         '409':
@@ -109,15 +116,21 @@ paths:
         '500':
           $ref: '#/components/responses/InternalError'
         '200':
-          description: Токены выданы
+          description: Access-токен (JWT HS256, claims sub, role, iat, exp) выдан
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/AuthResponse'
+                $ref: '#/components/schemas/TokenResponse'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
-          $ref: '#/components/responses/Unauthorized'
+          description: >-
+            Неверный email или пароль — одно сообщение для обоих случаев,
+            чтобы нельзя было узнать, зарегистрирован ли email
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
 
   /api/v1/auth/refresh:
     post:
@@ -416,6 +429,9 @@ paths:
     post:
       tags: [Rentals]
       summary: Забронировать автомобиль
+      description: >-
+        Только роль DRIVER. Водитель аренды — пользователь из JWT (claim sub), в теле запроса
+        его нет, поэтому забронировать автомобиль на другого человека нельзя.
       operationId: createRental
       security:
         - bearerAuth: []
@@ -447,6 +463,12 @@ paths:
                 $ref: '#/components/schemas/Error'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Бронировать может только водитель (роль DRIVER)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '404':
           description: Водитель или автомобиль не найдены
           content:
@@ -466,6 +488,7 @@ paths:
     get:
       tags: [Rentals]
       summary: Получить аренду
+      description: Водитель видит только свои аренды, OPERATOR и ADMIN — любые
       operationId: getRental
       security:
         - bearerAuth: []
@@ -480,6 +503,8 @@ paths:
                 $ref: '#/components/schemas/Rental'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
 
@@ -545,6 +570,7 @@ paths:
     post:
       tags: [Rentals]
       summary: Отменить бронирование
+      description: Водитель отменяет только свою бронь, OPERATOR и ADMIN — любую
       operationId: cancelRental
       security:
         - bearerAuth: []
@@ -561,6 +587,8 @@ paths:
                 $ref: '#/components/schemas/Rental'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
@@ -725,6 +753,9 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+      description: >-
+        Access-токен из POST /api/v1/auth/login. Подпись HS256 секретом JWT_SECRET,
+        срок жизни JWT_TTL секунд. Claims: sub (id пользователя), role, iat, exp
   parameters:
     VehicleId:
       name: vehicleId
@@ -791,13 +822,19 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Unauthorized:
-      description: Требуется аутентификация
+      description: >-
+        Нет заголовка Authorization: Bearer, токен неверен (подпись, формат) или истёк
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: Bearer
       content:
         application/json:
           schema:
             $ref: '#/components/schemas/Error'
     Forbidden:
-      description: Недостаточно прав
+      description: Пользователь известен, но его роль не позволяет действие или ресурс чужой
       content:
         application/json:
           schema:
@@ -835,10 +872,13 @@ components:
               description: |
                 Машиночитаемый код. VALIDATION_ERROR (400) — нарушены правила DTO или параметров;
                 MALFORMED_JSON (400) — синтаксис JSON, неверный тип, неизвестное поле;
-                INVALID_INPUT (400) — нарушено бизнес-правило; NOT_FOUND (404); CONFLICT (409);
+                INVALID_INPUT (400) — нарушено бизнес-правило; UNAUTHORIZED (401) — нет токена,
+                токен неверен или истёк, неверный email или пароль; FORBIDDEN (403) — роль не
+                позволяет действие или ресурс чужой; NOT_FOUND (404); CONFLICT (409);
                 INTERNAL_ERROR (500); METHOD_NOT_ALLOWED (405); UNSUPPORTED_MEDIA_TYPE (415)
-              enum: [VALIDATION_ERROR, MALFORMED_JSON, INVALID_INPUT, NOT_FOUND, CONFLICT,
-                     INTERNAL_ERROR, METHOD_NOT_ALLOWED, UNSUPPORTED_MEDIA_TYPE]
+              enum: [VALIDATION_ERROR, MALFORMED_JSON, INVALID_INPUT, UNAUTHORIZED, FORBIDDEN,
+                     NOT_FOUND, CONFLICT, INTERNAL_ERROR, METHOD_NOT_ALLOWED,
+                     UNSUPPORTED_MEDIA_TYPE]
               example: VALIDATION_ERROR
             message:
               type: string
@@ -900,14 +940,17 @@ components:
           maxLength: 255
         phone:
           type: string
-          maxLength: 20
+          pattern: '^\+?[0-9]{10,15}$'
           example: '+79991234567'
         password:
           type: string
           format: password
           minLength: 8
+          maxLength: 72
+          description: Хранится только bcrypt-хеш (cost 12, соль у каждого хеша своя)
         full_name:
           type: string
+          minLength: 1
           maxLength: 150
     LoginRequest:
       type: object
@@ -937,16 +980,6 @@ components:
         expires_in:
           type: integer
           description: Срок действия access-токена в секундах
-    AuthResponse:
-      allOf:
-        - $ref: '#/components/schemas/TokenResponse'
-        - type: object
-          required: [refresh_token, user]
-          properties:
-            refresh_token:
-              type: string
-            user:
-              $ref: '#/components/schemas/User'
     User:
       type: object
       required: [id, email, phone, full_name, role, status, created_at]
@@ -1172,12 +1205,10 @@ components:
       enum: [RESERVED, ACTIVE, COMPLETED, CANCELLED, EXPIRED]
     RentalCreateRequest:
       type: object
-      required: [driver_id, vehicle_id, tariff_id, start_location_id]
+      description: Водитель берётся из JWT, поэтому поля driver_id нет
+      required: [vehicle_id, tariff_id, start_location_id]
+      additionalProperties: false
       properties:
-        driver_id:
-          type: string
-          format: uuid
-          description: Водитель. Передаётся в теле, пока нет аутентификации; потом — из JWT
         vehicle_id:
           type: string
           format: uuid
